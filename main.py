@@ -556,118 +556,123 @@ async def lifespan(app: FastAPI) -> AsyncGenerator:  # type: ignore[type-arg]
                 "    (a) Settings → Orchestrator Model: pick gemma3:4b\n"
                 "    (b) Settings → Claude API Key: paste an Anthropic key\n"
             )
-    # Telegram inbound bridge — long-polls Telegram for messages from
-    # whitelisted chats and (Phase 2+) routes them through the
-    # orchestrator. No-ops cleanly if not configured. See
-    # telegram_bridge.py for the lifecycle + security model.
-    try:
-        from telegram_bridge import start as _start_tg_bridge
-        await _start_tg_bridge(tracker, orchestrator)
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("Telegram bridge startup failed (non-fatal): %s", exc)
+    # Home features — none of them in worker mode (config.worker_mode).
+    if not config.worker_mode:
+        # Telegram inbound bridge — long-polls Telegram for messages from
+        # whitelisted chats and (Phase 2+) routes them through the
+        # orchestrator. No-ops cleanly if not configured. See
+        # telegram_bridge.py for the lifecycle + security model.
+        try:
+            from telegram_bridge import start as _start_tg_bridge
+            await _start_tg_bridge(tracker, orchestrator)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Telegram bridge startup failed (non-fatal): %s", exc)
 
-    # Scheduled tasks — APScheduler-driven recurring runs. Loads all
-    # enabled schedules from SQLite and registers their cron triggers
-    # so a 9:30 AM run survives a server restart. See scheduler.py
-    # for the trigger handler, circuit-breaker, and Telegram delivery
-    # path.
-    try:
-        from scheduler import start as _start_scheduler
-        await _start_scheduler(tracker, orchestrator, ws_manager.broadcast)
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("Scheduler startup failed (non-fatal): %s", exc)
+        # Scheduled tasks — APScheduler-driven recurring runs. Loads all
+        # enabled schedules from SQLite and registers their cron triggers
+        # so a 9:30 AM run survives a server restart. See scheduler.py
+        # for the trigger handler, circuit-breaker, and Telegram delivery
+        # path.
+        try:
+            from scheduler import start as _start_scheduler
+            await _start_scheduler(tracker, orchestrator, ws_manager.broadcast)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Scheduler startup failed (non-fatal): %s", exc)
 
-    # One-shot reminders ("明天 9 點提醒我…"): reload pending ones, start
-    # the loop that fires them. Ones that came due while down fire now.
-    try:
-        from reminders import start as _start_reminders
-        await _start_reminders(tracker)
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("Reminders startup failed (non-fatal): %s", exc)
-    # Per-person Google accounts (calendar + Gmail, read-only).
-    try:
-        from google_auth import start as _start_google
-        await _start_google(tracker)
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("Google accounts startup failed (non-fatal): %s", exc)
-    # Per-person browsers paired through the OpenTeddy extension.
-    try:
-        from browser_bridge import start as _start_browser
-        await _start_browser(tracker)
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("Browser pairing startup failed (non-fatal): %s", exc)
+        # One-shot reminders ("明天 9 點提醒我…"): reload pending ones, start
+        # the loop that fires them. Ones that came due while down fire now.
+        try:
+            from reminders import start as _start_reminders
+            await _start_reminders(tracker)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Reminders startup failed (non-fatal): %s", exc)
+        # Per-person Google accounts (calendar + Gmail, read-only).
+        try:
+            from google_auth import start as _start_google
+            await _start_google(tracker)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Google accounts startup failed (non-fatal): %s", exc)
+        # Per-person browsers paired through the OpenTeddy extension.
+        try:
+            from browser_bridge import start as _start_browser
+            await _start_browser(tracker)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Browser pairing startup failed (non-fatal): %s", exc)
+
     # Knowledge base datasets (knowledge.py) — the tables exist even while it's off.
     try:
         from knowledge import start as _start_knowledge
         await _start_knowledge(tracker)
     except Exception as exc:  # noqa: BLE001
         logger.warning("Knowledge base startup failed (non-fatal): %s", exc)
-    # Event triggers: typhoon, upcoming meeting, device offline, important mail.
-    try:
-        from watchers import start as _start_watchers
-        await _start_watchers(tracker)
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("Watchers startup failed (non-fatal): %s", exc)
-    # Unnamed sessions get a title from the model while nothing is running.
-    try:
-        from session_titler import start as _start_titler
-        await _start_titler(tracker, orchestrator, ws_manager.broadcast)
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("Session titler startup failed (non-fatal): %s", exc)
+    # Watchers, titler, warm-ups, downloads, fleet — none in worker mode.
+    if not config.worker_mode:
+        # Event triggers: typhoon, upcoming meeting, device offline, important mail.
+        try:
+            from watchers import start as _start_watchers
+            await _start_watchers(tracker)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Watchers startup failed (non-fatal): %s", exc)
+        # Unnamed sessions get a title from the model while nothing is running.
+        try:
+            from session_titler import start as _start_titler
+            await _start_titler(tracker, orchestrator, ws_manager.broadcast)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Session titler startup failed (non-fatal): %s", exc)
 
-    # Pre-warm Ollama models in the background. First LLM call after a
-    # cold start (or after Ollama's KEEP_ALIVE timeout expired) has to
-    # load the model into VRAM — typically 5-15 s for a Gemma 3:4B
-    # class model. By firing a tiny throwaway call at server boot we
-    # eat that latency before the user's first real question lands.
-    #
-    # Fully async — server is "ready" the moment yield fires; the warm-
-    # up runs in the background and any failure is logged at debug
-    # rather than affecting startup. The Ollama side handles concurrent
-    # requests fine (a warm-up still in flight doesn't block a real
-    # user request — they queue, the user's gets priority once the warm
-    # call returns its single token).
-    asyncio.create_task(_warmup_ollama_models(), name="ollama_warmup")
+        # Pre-warm Ollama models in the background. First LLM call after a
+        # cold start (or after Ollama's KEEP_ALIVE timeout expired) has to
+        # load the model into VRAM — typically 5-15 s for a Gemma 3:4B
+        # class model. By firing a tiny throwaway call at server boot we
+        # eat that latency before the user's first real question lands.
+        #
+        # Fully async — server is "ready" the moment yield fires; the warm-
+        # up runs in the background and any failure is logged at debug
+        # rather than affecting startup. The Ollama side handles concurrent
+        # requests fine (a warm-up still in flight doesn't block a real
+        # user request — they queue, the user's gets priority once the warm
+        # call returns its single token).
+        asyncio.create_task(_warmup_ollama_models(), name="ollama_warmup")
 
-    # Decision engine: warm Laya (first run downloads ~1.5 GB) so the
-    # first real decision doesn't wait on it. Never blocks startup; a
-    # decision made before it's ready simply takes the fallback.
-    try:
-        import decide as _decide
-        if getattr(config, "decision_preload", True) and _decide.mode_for("*") != "off":
-            asyncio.create_task(_decide.preload(), name="laya_preload")
-    except Exception as exc:  # noqa: BLE001
-        logger.debug("decision engine preload skipped: %s", exc)
+        # Decision engine: warm Laya (first run downloads ~1.5 GB) so the
+        # first real decision doesn't wait on it. Never blocks startup; a
+        # decision made before it's ready simply takes the fallback.
+        try:
+            import decide as _decide
+            if getattr(config, "decision_preload", True) and _decide.mode_for("*") != "off":
+                asyncio.create_task(_decide.preload(), name="laya_preload")
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("decision engine preload skipped: %s", exc)
 
-    # Auto-build the cyber-skills index if it's missing — a one-off ~12
-    # min download via the GitHub API. Streams progress through ws_manager
-    # so the chat UI can render a toast instead of leaving the user
-    # wondering why cyber_skill_lookup returns nothing. No-op if the
-    # index file already exists. See _maybe_build_cyber_skills_index.
-    asyncio.create_task(
-        _maybe_build_cyber_skills_index(),
-        name="cyber_skills_autobuild",
-    )
+        # Auto-build the cyber-skills index if it's missing — a one-off ~12
+        # min download via the GitHub API. Streams progress through ws_manager
+        # so the chat UI can render a toast instead of leaving the user
+        # wondering why cyber_skill_lookup returns nothing. No-op if the
+        # index file already exists. See _maybe_build_cyber_skills_index.
+        asyncio.create_task(
+            _maybe_build_cyber_skills_index(),
+            name="cyber_skills_autobuild",
+        )
 
-    # ── Fleet (optional distributed layer) ────────────────────────────────
-    # Gated entirely on OPENTEDDY_FLEET_ROLE. With role=none (the default —
-    # every desktop / personal install) the fleet package is NEVER imported:
-    # no extra port, no websockets dependency required, no behaviour change.
-    # Only role=orchestrator|worker pulls in fleet/ and starts a node.
-    # See docs/fleet-architecture.md.
-    try:
-        from fleet import fleet_role
-        _role = fleet_role()
-        if _role == "orchestrator":
-            from fleet.orchestrator import start_fleet_orchestrator
-            await start_fleet_orchestrator()
-        elif _role == "worker":
-            from fleet.worker import start_fleet_worker
-            await start_fleet_worker()
-    except Exception as exc:  # noqa: BLE001
-        # Fleet startup failure must never block the core server — a
-        # misconfigured fleet node still serves its local UI / API.
-        logger.warning("Fleet startup skipped/failed (core unaffected): %s", exc)
+        # ── Fleet (optional distributed layer) ────────────────────────────────
+        # Gated entirely on OPENTEDDY_FLEET_ROLE. With role=none (the default —
+        # every desktop / personal install) the fleet package is NEVER imported:
+        # no extra port, no websockets dependency required, no behaviour change.
+        # Only role=orchestrator|worker pulls in fleet/ and starts a node.
+        # See docs/fleet-architecture.md.
+        try:
+            from fleet import fleet_role
+            _role = fleet_role()
+            if _role == "orchestrator":
+                from fleet.orchestrator import start_fleet_orchestrator
+                await start_fleet_orchestrator()
+            elif _role == "worker":
+                from fleet.worker import start_fleet_worker
+                await start_fleet_worker()
+        except Exception as exc:  # noqa: BLE001
+            # Fleet startup failure must never block the core server — a
+            # misconfigured fleet node still serves its local UI / API.
+            logger.warning("Fleet startup skipped/failed (core unaffected): %s", exc)
 
     # An https:// door too when OPENTEDDY_HTTPS_PORT is set (https_listener.py):
     # the browser lets a page use the microphone (🎙 voice mode) only on a
@@ -2366,6 +2371,14 @@ async def _start_task(
             )
             # The cut-off goal is a stand-in; session_titler names it.
             await tracker.rename_session(session_id, goal[:60] or "New session", by="pending")
+            # The session exists now, so the block below that applies these
+            # to a new session is skipped: apply them here. Before this, a
+            # task with both agent_id and workspace_dir silently ran in the
+            # agent's own workspace.
+            if ws_dir:
+                await tracker.update_session_workspace(session_id, ws_dir)
+            if privacy == "local_only":
+                await tracker.update_session_local_only(session_id, True)
 
     # ── Mode: explicit > session's > CODE (back-compat) ──────────────────
     resolved_mode = mode or SessionMode.CODE
@@ -2459,7 +2472,8 @@ async def _start_task(
     try:
         from scheduling_intent import detect_scheduling_intent
         from scheduler import add_schedule
-        intent = await detect_scheduling_intent(goal)
+        # Worker mode: the goal is untrusted text; it never becomes a schedule.
+        intent = None if config.worker_mode else await detect_scheduling_intent(goal)
         if intent is not None:
             _cond = getattr(intent, "notify_when", "") or ""
             row = await add_schedule(

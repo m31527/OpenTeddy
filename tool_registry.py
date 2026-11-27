@@ -148,6 +148,15 @@ def _args_are_destructive(args: Dict[str, Any]) -> Optional[str]:
     return None
 
 
+# Tools whose arguments carry file text rather than a command. In worker
+# mode (config.worker_mode) only their path is scanned: source code says
+# "rm" and "unlink" all the time, and blocking every such edit made
+# unattended code fixes impossible. Commands (shell, SQL) are still scanned
+# in full.
+_FILE_TEXT_TOOLS = frozenset({"write_file", "edit_file"})
+_FILE_PATH_ARGS = ("path",)
+
+
 def check_destructive_denylist(
     tool_name: str, args: Dict[str, Any],
 ) -> Optional[str]:
@@ -155,7 +164,18 @@ def check_destructive_denylist(
     string if the call should be blocked, or None if it's allowed.
     Used by Telegram-initiated tasks to enforce safety without an
     interactive approval prompt."""
-    return _name_is_destructive(tool_name) or _args_are_destructive(args)
+    named = _name_is_destructive(tool_name)
+    if named:
+        return named
+    if tool_name in _FILE_TEXT_TOOLS:
+        try:
+            from config import config as _cfg
+            worker = bool(getattr(_cfg, "worker_mode", False))
+        except Exception:  # noqa: BLE001
+            worker = False
+        if worker:
+            args = {k: v for k, v in (args or {}).items() if k in _FILE_PATH_ARGS}
+    return _args_are_destructive(args)
 
 
 # ── Tool result contract ───────────────────────────────────────────────────────

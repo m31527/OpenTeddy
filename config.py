@@ -745,6 +745,26 @@ class Config:
         ).strip().lower() not in {"0", "false", "no", "off"}
     )
 
+    # ── Enterprise worker mode (enterprise-ai-os ADR-0001) ───────────────────
+    # When OpenTeddy runs as a worker inside an enterprise sandbox, its task
+    # text is untrusted content from monitoring systems. Worker mode:
+    #   * skips every goal-text shortcut (Claude Code, reminders, Google,
+    #     printing, weather, Home Assistant, chat fast paths) and the
+    #     scheduling detector — the goal always goes to plan → execute;
+    #   * checks only the path, not the file text, of write_file / edit_file
+    #     against the unattended destructive denylist (code legitimately
+    #     says "rm" or "unlink");
+    #   * starts none of the home features (Telegram, scheduler, reminders,
+    #     Google, browser pairing, watchers, titler, warm-ups, downloads,
+    #     fleet).
+    # Environment only, never the settings store: a running personal
+    # install cannot be switched into it from the UI. Off by default.
+    worker_mode: bool = field(
+        default_factory=lambda: os.getenv(
+            "OPENTEDDY_WORKER_MODE", ""
+        ).strip().lower() in {"1", "true", "yes", "on"}
+    )
+
     # ── Skill test-before-register + regenerate-on-failure (Loop A) ──────────
     # Before a generated skill is registered, run it once against an
     # LLM-suggested test input; only behaviour-tested skills are stored (and

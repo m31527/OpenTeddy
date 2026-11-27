@@ -946,294 +946,298 @@ class Orchestrator:
         except Exception:  # noqa: BLE001
             pass
 
-        # ── 0⁰. Google account: "連結我的 Google", the pasted-back address, "解除 Google" ──
-        try:
-            import google_auth as _ga
-            _g_cmd = _ga.parse_command(req.goal)
-            _g_cb = _ga.parse_callback(req.goal)
-        except Exception:  # noqa: BLE001
-            _g_cmd, _g_cb = None, None
-        if (_g_cmd or _g_cb) and (req.context or {}).get("triggered_by") != "schedule":
-            return await self._google_link(req, _person, _g_cmd, _g_cb)
-
-        # ── 0⁰ᵇ. Browser: 「連接瀏覽器」 / 「解除瀏覽器」 / 「瀏覽器狀態」 ──
-        try:
-            import browser_bridge as _bb
-            _b_cmd = _bb.parse_command(req.goal)
-        except Exception:  # noqa: BLE001
-            _b_cmd = None
-        if _b_cmd and (req.context or {}).get("triggered_by") != "schedule":
-            return await self._browser_link(req, _person, _b_cmd)
-
-        # ── 0. Direct print: an upload + "我要列印" → printer, no model ──
-        # A message that only asks to print (print_intent.py) is done in
-        # about a second instead of a planning round. Scheduled runs never
-        # print on their own.
-        if (req.context or {}).get("triggered_by") != "schedule":
+        # Worker mode: the goal is untrusted text from another system; none of
+        # these shortcuts may fire on it. It always goes to plan → execute.
+        if not getattr(config, "worker_mode", False):
+            # ── 0⁰. Google account: "連結我的 Google", the pasted-back address, "解除 Google" ──
             try:
-                from print_intent import parse_print_command
-                _print_cmd = parse_print_command(req.goal)
+                import google_auth as _ga
+                _g_cmd = _ga.parse_command(req.goal)
+                _g_cb = _ga.parse_callback(req.goal)
             except Exception:  # noqa: BLE001
-                _print_cmd = None
-            if _print_cmd is not None:
-                return await self._direct_print(req, _print_cmd)
+                _g_cmd, _g_cb = None, None
+            if (_g_cmd or _g_cb) and (req.context or {}).get("triggered_by") != "schedule":
+                return await self._google_link(req, _person, _g_cmd, _g_cb)
 
-        # ── 0′. Claude Code: "用 Claude Code 在 ~/x 修好測試" → background job ──
-        try:
-            import claude_code as _cc
-            _cc_req = _cc.parse_request(req.goal)
-            _cc_status = _cc.parse_status(req.goal)
-        except Exception:  # noqa: BLE001
-            _cc_req, _cc_status = None, False
-        if _cc_status:
-            return await self._finish_direct(req, _cc.describe_jobs(), True)
-        if _cc_req:
-            return await self._claude_code(req, _cc_req[0], _cc_req[1], session_ws)
-
-        # ── 0″. Reminders: "明天早上 9 點提醒我繳費" → a one-shot reminder ──
-        # Without this the model faked it or made a daily schedule. A
-        # scheduled run's goal ("提醒我出門") is the reminder itself.
-        if (req.context or {}).get("triggered_by") != "schedule":
+            # ── 0⁰ᵇ. Browser: 「連接瀏覽器」 / 「解除瀏覽器」 / 「瀏覽器狀態」 ──
             try:
-                import reminders as _rem
-                _rem_new = _rem.parse_reminder(req.goal)
-                _rem_cancel = _rem.parse_cancel(req.goal)
-                _rem_list = _rem.parse_list(req.goal)
+                import browser_bridge as _bb
+                _b_cmd = _bb.parse_command(req.goal)
             except Exception:  # noqa: BLE001
-                _rem_new, _rem_cancel, _rem_list = None, None, False
-            if _rem_new is not None or _rem_cancel is not None or _rem_list:
-                return await self._reminder(req, _rem_new, _rem_cancel)
+                _b_cmd = None
+            if _b_cmd and (req.context or {}).get("triggered_by") != "schedule":
+                return await self._browser_link(req, _person, _b_cmd)
 
-        # ── Asked again? ─────────────────────────────────────────────────
-        # The same question within 10 minutes means the last answer missed
-        # ("最近有颱風靠近台灣嗎" got the local forecast twice). Informational
-        # shortcuts step aside, the agent keeps its tools, and the planner is
-        # told not to repeat itself. Actions (print, device commands) still
-        # run directly: doing them twice can be intended.
-        _again = await self._asked_again(req)
-        if _again:
-            req.context["asked_again"] = True
-
-        # ── 0a″. 自我體檢: "幫我做自我體檢" → report from the records, no model ──
-        try:
-            from self_review import parse_review_request
-            _review_days = parse_review_request(req.goal)
-        except Exception:  # noqa: BLE001
-            _review_days = None
-        if _review_days and not _again:
-            return await self._self_review(req, _review_days)
-
-        # ── 0a⁗. Personal: 早安簡報, today's calendar, new mail — no model ──
-        try:
-            import briefing as _brief
-            import google_personal as _gp
-            _want_brief = _brief.parse_briefing_request(req.goal)
-            _cal_q = _gp.parse_calendar_question(req.goal)
-            _mail_q = _gp.parse_mail_question(req.goal)
-        except Exception:  # noqa: BLE001
-            _want_brief, _cal_q, _mail_q = False, None, False
-        if _want_brief:          # scheduled 07:30 runs included; asking twice still gets it
-            return await self._finish_direct(
-                req, await _brief.morning_briefing(req.session_id or "", _person), True)
-        if (_cal_q or _mail_q) and not _again:
-            return await self._personal(req, _cal_q, _mail_q, _person)
-
-        # ── 0a‴. Typhoons: "最近有颱風靠近台灣嗎" → JMA's active storms, no model ──
-        try:
-            from typhoon import parse_typhoon_question
-            _ty = parse_typhoon_question(req.goal)
-        except Exception:  # noqa: BLE001
-            _ty = None
-        if _ty is not None and not _again:
-            return await self._typhoon(req, _ty)
-
-        # ── 0a′. Weather: "桃園今天天氣" → Open-Meteo, no model ──────────────
-        # Without a search key the agent had no dependable source and once
-        # answered from a skill that scraped the Taipei Dome's calendar.
-        try:
-            from weather import parse_weather_question
-            _wq = parse_weather_question(req.goal)
-        except Exception:  # noqa: BLE001
-            _wq = None
-        if _wq is not None and not _again:
-            _wres = await self._weather(req, _wq)
-            if _wres is not None:
-                return _wres
-
-        # ── 0b. Home: "確認 1234" and short device commands → Home Assistant ──
-        # "關客廳燈" goes to HA Assist and is done in about a second; if Assist
-        # doesn't understand, the normal pipeline (with the home_* tools)
-        # takes over. A confirmation code only counts from a person, never
-        # from a scheduled run.
-        try:
-            import home_assistant as _HA
-            from home_intent import parse_home_command, parse_confirmation, is_remark
-            _home_on = _HA.configured()
-            # "燈真的打開了，但你好像執行非常久" comments on what happened; it
-            # gets a reply, not another ten-minute device run.
-            _remark = is_remark(req.goal) and (req.context or {}).get("triggered_by") != "schedule"
-        except Exception:  # noqa: BLE001
-            _home_on, _remark = False, False
-        if _remark:
-            logger.info("Task %s is a remark about a past action — chat lane", req.id)
-            session_mode = "chat"
-        if _home_on and not _remark:
-            _code = (parse_confirmation(req.goal)
-                     if (req.context or {}).get("triggered_by") != "schedule" else None)
-            if _code:
-                return await self._home_confirm(req, _code)
-            from home_intent import parse_home_query, parse_xiaoai, looks_home_related
-            if looks_home_related(req.goal):
-                req.context["home_request"] = True     # keep the tools; never the chat lane
-            _xa = parse_xiaoai(req.goal)
-            if _xa:
-                return await self._home_xiaoai(req, *_xa)
-            _home_q = parse_home_query(req.goal)
-            if _home_q and not _again:
-                return await self._home_overview(req, _home_q)
-            _home_text = parse_home_command(req.goal)
-            if _home_text:
-                _home_res = await self._home_fast(req, _home_text)
-                if _home_res is not None:
-                    return _home_res
-
-        # ── 0a. Chat-mode short-circuit (highest-priority fast path) ──
-        # When the user has explicitly picked Chat mode for the session,
-        # we already know this isn't going to involve tools — skip the
-        # intent-classifier call entirely (saves a whole LLM round-trip,
-        # ~500 ms-2 s on a local Gemma) and go straight to streaming
-        # the answer.
-        #
-        # Why this is safe: session_mode == "chat" is an explicit user
-        # signal, far stronger than the classifier's confidence number.
-        # Anyone who *did* want code execution would have picked Code
-        # mode in the session row; the LLM has no agency to override
-        # the user's choice.
-        #
-        # User-facing impact: a question like "Python lambda 怎麼用"
-        # in a chat session goes from 2 LLM calls (classifier + answer)
-        # to 1 (answer only) — typically the difference between feeling
-        # snappy and feeling sluggish on a local model.
-        # A home request that reached the chat lane without the person
-        # picking it still needs its tools; an explicit chat session stays chat.
-        def _to_work_lane() -> str:
-            # Back to the session's own mode (the gate keeps it in
-            # context["gate"]). The executor gates tools on req.mode, not on
-            # session_mode: leaving only session_mode behind left the plan in
-            # chat mode, web_search its only tool.
-            from models import SessionMode
-            back = str((req.context or {}).get("gate") or "code")
-            req.mode = SessionMode(back if back in ("code", "analytic") else "code")
-            return req.mode.value
-
-        if (session_mode == "chat"
-                and ((req.context or {}).get("home_request") or (req.context or {}).get("asked_again"))
-                and (req.context or {}).get("mode_override")):
-            session_mode = _to_work_lane()
-        if session_mode == "chat":
-            _gated = bool((req.context or {}).get("gate"))
-            logger.info("Chat lane (%s): task=%s, %d ms after it started", "gate" if _gated else "chat session",
-                        req.id, int((time.monotonic() - (getattr(self, "_t_run", {}) or {}).pop(req.id, time.monotonic())) * 1000))
-            try:
-                _res = await self._fast_chat_response(
-                    req, session_mode,
-                    # Synthetic intent dict — fast-path persists the
-                    # classifier's confidence on the synthetic subtask
-                    # so Usage-tab stats can distinguish path types.
-                    # 0.95 reflects the unambiguous nature of the
-                    # signal (user explicitly chose chat).
-                    {
-                        "needs_tools":  False,
-                        "is_pure_chat": True,
-                        "confidence":   0.95,
-                        "rationale":    "gate: answered" if _gated else "explicit chat session mode",
-                    },
-                )
-                if _gated:
-                    from lane import log_verdict
-                    log_verdict(req.goal, "chat")
-                return _res
-            except _NeedsWork as exc:
-                logger.info("Chat lane → work lane for task %s (%s)", req.id, str(exc))
-                if _gated:
-                    from lane import log_verdict
-                    log_verdict(req.goal, "work")
-                session_mode = _to_work_lane()
-                req.context["chat_promised_work"] = True
-            except Exception as exc:  # noqa: BLE001
-                if (req.context or {}).get("mode_override"):
-                    # This message was routed to the chat lane because it
-                    # is conversational ("Hi"). Falling through to
-                    # plan → execute would turn one failed call into the
-                    # full pipeline on the same model — minutes more
-                    # waiting for the same timeout. Fail fast, say why.
-                    msg = f"⚠️ 模型沒有回應：{exc}"
-                    try:
-                        await self.tracker.update_task_status(req.id, TaskStatus.FAILED, msg)
-                    except Exception:  # noqa: BLE001
-                        pass
-                    await self._emit_task_event("task.done", req, status="failed", summary=msg)
-                    return TaskResult(task_id=req.id, status=TaskStatus.FAILED, summary=msg)
-                # If the streamlined path blows up for any reason (the
-                # _orchestrator_complete LLM call failed, network blip,
-                # model unloaded mid-call), fall through to the full
-                # plan → execute flow rather than failing the task.
-                logger.warning(
-                    "Chat-mode fast-path failed (falling back to full flow): %s",
-                    exc,
-                )
-
-        # ── 0b. Intent classifier (fast-path for pure-chat goals in
-        # code / analytic sessions) ─────────────────────────────────────
-        # Before paying for plan → execute → summary on goals that
-        # legitimately don't need tools (questions, explanations,
-        # opinions), classify the goal in ~100 ms and short-circuit
-        # straight to a single-LLM-turn answer. Cuts ~25 s off the
-        # latency for "what is X" style questions that were previously
-        # running a full empty tool loop. Skipped above for explicit
-        # chat-mode sessions (where we know without asking).
-        #
-        # Conservative: only fires when the classifier is confident
-        # (>= 0.7) AND says BOTH needs_tools=False AND is_pure_chat=True.
-        # Any uncertainty falls through to the normal plan→execute flow.
-        if (getattr(config, "intent_classifier_enabled", True)
-                and not (req.context or {}).get("db_context")
-                and not (req.context or {}).get("home_request")
-                and not (req.context or {}).get("chat_promised_work")
-                and not (req.context or {}).get("asked_again")):
-            # db_context guard: in a DB-connected session, a data question
-            # ("how many factories does brand X have") is easily
-            # misclassified as pure-chat — and the fast path would then
-            # HALLUCINATE an answer from training data instead of querying
-            # the database. Route DB sessions through the full planner.
-            try:
-                intent = await self._classify_intent(req.goal, session_mode)
-            except Exception as exc:  # noqa: BLE001
-                logger.warning("Intent classifier failed (non-fatal): %s", exc)
-                intent = None
-            if (intent
-                    and not intent.get("needs_tools", True)
-                    and intent.get("is_pure_chat", False)
-                    and float(intent.get("confidence", 0.0)) >= 0.7):
-                logger.info(
-                    "Fast-path engaged: intent=chat conf=%.2f reason=%r",
-                    intent["confidence"],
-                    intent.get("rationale", "")[:80],
-                )
-                # Fast-path can bail (empty model response) by raising —
-                # that's a signal to fall through to the full plan→execute
-                # flow, NOT to fail the whole task. Without this try the
-                # RuntimeError propagated and the dispatch died with
-                # "fast-path empty response".
+            # ── 0. Direct print: an upload + "我要列印" → printer, no model ──
+            # A message that only asks to print (print_intent.py) is done in
+            # about a second instead of a planning round. Scheduled runs never
+            # print on their own.
+            if (req.context or {}).get("triggered_by") != "schedule":
                 try:
-                    return await self._fast_chat_response(
-                        req, session_mode, intent,
+                    from print_intent import parse_print_command
+                    _print_cmd = parse_print_command(req.goal)
+                except Exception:  # noqa: BLE001
+                    _print_cmd = None
+                if _print_cmd is not None:
+                    return await self._direct_print(req, _print_cmd)
+
+            # ── 0′. Claude Code: "用 Claude Code 在 ~/x 修好測試" → background job ──
+            try:
+                import claude_code as _cc
+                _cc_req = _cc.parse_request(req.goal)
+                _cc_status = _cc.parse_status(req.goal)
+            except Exception:  # noqa: BLE001
+                _cc_req, _cc_status = None, False
+            if _cc_status:
+                return await self._finish_direct(req, _cc.describe_jobs(), True)
+            if _cc_req:
+                return await self._claude_code(req, _cc_req[0], _cc_req[1], session_ws)
+
+            # ── 0″. Reminders: "明天早上 9 點提醒我繳費" → a one-shot reminder ──
+            # Without this the model faked it or made a daily schedule. A
+            # scheduled run's goal ("提醒我出門") is the reminder itself.
+            if (req.context or {}).get("triggered_by") != "schedule":
+                try:
+                    import reminders as _rem
+                    _rem_new = _rem.parse_reminder(req.goal)
+                    _rem_cancel = _rem.parse_cancel(req.goal)
+                    _rem_list = _rem.parse_list(req.goal)
+                except Exception:  # noqa: BLE001
+                    _rem_new, _rem_cancel, _rem_list = None, None, False
+                if _rem_new is not None or _rem_cancel is not None or _rem_list:
+                    return await self._reminder(req, _rem_new, _rem_cancel)
+
+            # ── Asked again? ─────────────────────────────────────────────────
+            # The same question within 10 minutes means the last answer missed
+            # ("最近有颱風靠近台灣嗎" got the local forecast twice). Informational
+            # shortcuts step aside, the agent keeps its tools, and the planner is
+            # told not to repeat itself. Actions (print, device commands) still
+            # run directly: doing them twice can be intended.
+            _again = await self._asked_again(req)
+            if _again:
+                req.context["asked_again"] = True
+
+            # ── 0a″. 自我體檢: "幫我做自我體檢" → report from the records, no model ──
+            try:
+                from self_review import parse_review_request
+                _review_days = parse_review_request(req.goal)
+            except Exception:  # noqa: BLE001
+                _review_days = None
+            if _review_days and not _again:
+                return await self._self_review(req, _review_days)
+
+            # ── 0a⁗. Personal: 早安簡報, today's calendar, new mail — no model ──
+            try:
+                import briefing as _brief
+                import google_personal as _gp
+                _want_brief = _brief.parse_briefing_request(req.goal)
+                _cal_q = _gp.parse_calendar_question(req.goal)
+                _mail_q = _gp.parse_mail_question(req.goal)
+            except Exception:  # noqa: BLE001
+                _want_brief, _cal_q, _mail_q = False, None, False
+            if _want_brief:          # scheduled 07:30 runs included; asking twice still gets it
+                return await self._finish_direct(
+                    req, await _brief.morning_briefing(req.session_id or "", _person), True)
+            if (_cal_q or _mail_q) and not _again:
+                return await self._personal(req, _cal_q, _mail_q, _person)
+
+            # ── 0a‴. Typhoons: "最近有颱風靠近台灣嗎" → JMA's active storms, no model ──
+            try:
+                from typhoon import parse_typhoon_question
+                _ty = parse_typhoon_question(req.goal)
+            except Exception:  # noqa: BLE001
+                _ty = None
+            if _ty is not None and not _again:
+                return await self._typhoon(req, _ty)
+
+            # ── 0a′. Weather: "桃園今天天氣" → Open-Meteo, no model ──────────────
+            # Without a search key the agent had no dependable source and once
+            # answered from a skill that scraped the Taipei Dome's calendar.
+            try:
+                from weather import parse_weather_question
+                _wq = parse_weather_question(req.goal)
+            except Exception:  # noqa: BLE001
+                _wq = None
+            if _wq is not None and not _again:
+                _wres = await self._weather(req, _wq)
+                if _wres is not None:
+                    return _wres
+
+            # ── 0b. Home: "確認 1234" and short device commands → Home Assistant ──
+            # "關客廳燈" goes to HA Assist and is done in about a second; if Assist
+            # doesn't understand, the normal pipeline (with the home_* tools)
+            # takes over. A confirmation code only counts from a person, never
+            # from a scheduled run.
+            try:
+                import home_assistant as _HA
+                from home_intent import parse_home_command, parse_confirmation, is_remark
+                _home_on = _HA.configured()
+                # "燈真的打開了，但你好像執行非常久" comments on what happened; it
+                # gets a reply, not another ten-minute device run.
+                _remark = is_remark(req.goal) and (req.context or {}).get("triggered_by") != "schedule"
+            except Exception:  # noqa: BLE001
+                _home_on, _remark = False, False
+            if _remark:
+                logger.info("Task %s is a remark about a past action — chat lane", req.id)
+                session_mode = "chat"
+            if _home_on and not _remark:
+                _code = (parse_confirmation(req.goal)
+                         if (req.context or {}).get("triggered_by") != "schedule" else None)
+                if _code:
+                    return await self._home_confirm(req, _code)
+                from home_intent import parse_home_query, parse_xiaoai, looks_home_related
+                if looks_home_related(req.goal):
+                    req.context["home_request"] = True     # keep the tools; never the chat lane
+                _xa = parse_xiaoai(req.goal)
+                if _xa:
+                    return await self._home_xiaoai(req, *_xa)
+                _home_q = parse_home_query(req.goal)
+                if _home_q and not _again:
+                    return await self._home_overview(req, _home_q)
+                _home_text = parse_home_command(req.goal)
+                if _home_text:
+                    _home_res = await self._home_fast(req, _home_text)
+                    if _home_res is not None:
+                        return _home_res
+
+            # ── 0a. Chat-mode short-circuit (highest-priority fast path) ──
+            # When the user has explicitly picked Chat mode for the session,
+            # we already know this isn't going to involve tools — skip the
+            # intent-classifier call entirely (saves a whole LLM round-trip,
+            # ~500 ms-2 s on a local Gemma) and go straight to streaming
+            # the answer.
+            #
+            # Why this is safe: session_mode == "chat" is an explicit user
+            # signal, far stronger than the classifier's confidence number.
+            # Anyone who *did* want code execution would have picked Code
+            # mode in the session row; the LLM has no agency to override
+            # the user's choice.
+            #
+            # User-facing impact: a question like "Python lambda 怎麼用"
+            # in a chat session goes from 2 LLM calls (classifier + answer)
+            # to 1 (answer only) — typically the difference between feeling
+            # snappy and feeling sluggish on a local model.
+            # A home request that reached the chat lane without the person
+            # picking it still needs its tools; an explicit chat session stays chat.
+            def _to_work_lane() -> str:
+                # Back to the session's own mode (the gate keeps it in
+                # context["gate"]). The executor gates tools on req.mode, not on
+                # session_mode: leaving only session_mode behind left the plan in
+                # chat mode, web_search its only tool.
+                from models import SessionMode
+                back = str((req.context or {}).get("gate") or "code")
+                req.mode = SessionMode(back if back in ("code", "analytic") else "code")
+                return req.mode.value
+
+            if (session_mode == "chat"
+                    and ((req.context or {}).get("home_request") or (req.context or {}).get("asked_again"))
+                    and (req.context or {}).get("mode_override")):
+                session_mode = _to_work_lane()
+            if session_mode == "chat":
+                _gated = bool((req.context or {}).get("gate"))
+                logger.info("Chat lane (%s): task=%s, %d ms after it started", "gate" if _gated else "chat session",
+                            req.id, int((time.monotonic() - (getattr(self, "_t_run", {}) or {}).pop(req.id, time.monotonic())) * 1000))
+                try:
+                    _res = await self._fast_chat_response(
+                        req, session_mode,
+                        # Synthetic intent dict — fast-path persists the
+                        # classifier's confidence on the synthetic subtask
+                        # so Usage-tab stats can distinguish path types.
+                        # 0.95 reflects the unambiguous nature of the
+                        # signal (user explicitly chose chat).
+                        {
+                            "needs_tools":  False,
+                            "is_pure_chat": True,
+                            "confidence":   0.95,
+                            "rationale":    "gate: answered" if _gated else "explicit chat session mode",
+                        },
                     )
-                except RuntimeError as exc:
+                    if _gated:
+                        from lane import log_verdict
+                        log_verdict(req.goal, "chat")
+                    return _res
+                except _NeedsWork as exc:
+                    logger.info("Chat lane → work lane for task %s (%s)", req.id, str(exc))
+                    if _gated:
+                        from lane import log_verdict
+                        log_verdict(req.goal, "work")
+                    session_mode = _to_work_lane()
+                    req.context["chat_promised_work"] = True
+                except Exception as exc:  # noqa: BLE001
+                    if (req.context or {}).get("mode_override"):
+                        # This message was routed to the chat lane because it
+                        # is conversational ("Hi"). Falling through to
+                        # plan → execute would turn one failed call into the
+                        # full pipeline on the same model — minutes more
+                        # waiting for the same timeout. Fail fast, say why.
+                        msg = f"⚠️ 模型沒有回應：{exc}"
+                        try:
+                            await self.tracker.update_task_status(req.id, TaskStatus.FAILED, msg)
+                        except Exception:  # noqa: BLE001
+                            pass
+                        await self._emit_task_event("task.done", req, status="failed", summary=msg)
+                        return TaskResult(task_id=req.id, status=TaskStatus.FAILED, summary=msg)
+                    # If the streamlined path blows up for any reason (the
+                    # _orchestrator_complete LLM call failed, network blip,
+                    # model unloaded mid-call), fall through to the full
+                    # plan → execute flow rather than failing the task.
+                    logger.warning(
+                        "Chat-mode fast-path failed (falling back to full flow): %s",
+                        exc,
+                    )
+
+            # ── 0b. Intent classifier (fast-path for pure-chat goals in
+            # code / analytic sessions) ─────────────────────────────────────
+            # Before paying for plan → execute → summary on goals that
+            # legitimately don't need tools (questions, explanations,
+            # opinions), classify the goal in ~100 ms and short-circuit
+            # straight to a single-LLM-turn answer. Cuts ~25 s off the
+            # latency for "what is X" style questions that were previously
+            # running a full empty tool loop. Skipped above for explicit
+            # chat-mode sessions (where we know without asking).
+            #
+            # Conservative: only fires when the classifier is confident
+            # (>= 0.7) AND says BOTH needs_tools=False AND is_pure_chat=True.
+            # Any uncertainty falls through to the normal plan→execute flow.
+            if (getattr(config, "intent_classifier_enabled", True)
+                    and not (req.context or {}).get("db_context")
+                    and not (req.context or {}).get("home_request")
+                    and not (req.context or {}).get("chat_promised_work")
+                    and not (req.context or {}).get("asked_again")):
+                # db_context guard: in a DB-connected session, a data question
+                # ("how many factories does brand X have") is easily
+                # misclassified as pure-chat — and the fast path would then
+                # HALLUCINATE an answer from training data instead of querying
+                # the database. Route DB sessions through the full planner.
+                try:
+                    intent = await self._classify_intent(req.goal, session_mode)
+                except Exception as exc:  # noqa: BLE001
+                    logger.warning("Intent classifier failed (non-fatal): %s", exc)
+                    intent = None
+                if (intent
+                        and not intent.get("needs_tools", True)
+                        and intent.get("is_pure_chat", False)
+                        and float(intent.get("confidence", 0.0)) >= 0.7):
                     logger.info(
-                        "Fast-path bailed (%s) — continuing to full flow", exc
+                        "Fast-path engaged: intent=chat conf=%.2f reason=%r",
+                        intent["confidence"],
+                        intent.get("rationale", "")[:80],
                     )
-                    # fall through to the planner below
+                    # Fast-path can bail (empty model response) by raising —
+                    # that's a signal to fall through to the full plan→execute
+                    # flow, NOT to fail the whole task. Without this try the
+                    # RuntimeError propagated and the dispatch died with
+                    # "fast-path empty response".
+                    try:
+                        return await self._fast_chat_response(
+                            req, session_mode, intent,
+                        )
+                    except RuntimeError as exc:
+                        logger.info(
+                            "Fast-path bailed (%s) — continuing to full flow", exc
+                        )
+                        # fall through to the planner below
+
 
         try:
             # Skills (agent_skills/): the how-to guides this request needs,
