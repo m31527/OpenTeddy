@@ -1092,7 +1092,11 @@ class Executor:
         # JOIN but had no round left to run it. The budget-strategy prompt
         # keeps typical runs at 2-4 calls; this margin is for the honest
         # tail, not a licence to explore.
-        max_rounds = _MAX_TOOL_ROUNDS + (4 if (context or {}).get("db_context") else 0)
+        # OPENTEDDY_MAX_TOOL_ROUNDS raises the base cap; the enterprise worker
+        # sets it for its one-loop bug fixes (read, test, fix, re-test). The
+        # default stays _MAX_TOOL_ROUNDS.
+        base_rounds = max(_MAX_TOOL_ROUNDS, int(getattr(config, "max_tool_rounds", _MAX_TOOL_ROUNDS)))
+        max_rounds = base_rounds + (4 if (context or {}).get("db_context") else 0)
         # A chore in the person's browser is many cheap steps (open, type,
         # read, click, read …); ten rounds ran out mid-search on momo.
         if "browser_" in description:

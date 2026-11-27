@@ -759,6 +759,12 @@ class Config:
     #     fleet).
     # Environment only, never the settings store: a running personal
     # install cannot be switched into it from the UI. Off by default.
+    # Base number of tool rounds per executor loop (executor._MAX_TOOL_ROUNDS
+    # is the floor). Environment only.
+    max_tool_rounds: int = field(
+        default_factory=lambda: int(os.getenv("OPENTEDDY_MAX_TOOL_ROUNDS", "10") or 10)
+    )
+
     worker_mode: bool = field(
         default_factory=lambda: os.getenv(
             "OPENTEDDY_WORKER_MODE", ""

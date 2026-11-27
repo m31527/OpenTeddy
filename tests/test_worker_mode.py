@@ -227,6 +227,12 @@ async def test_check_reproduction() -> None:
     config.worker_mode = False
     print("  ✓ check_reproduction is registered in worker mode only")
 
+    # OPENTEDDY_MAX_TOOL_ROUNDS: the executor's base round cap (floor 10).
+    import executor as _ex
+    assert config.max_tool_rounds == int(os.getenv("OPENTEDDY_MAX_TOOL_ROUNDS", "10") or 10)
+    assert _ex._MAX_TOOL_ROUNDS == 10
+    print("  ✓ max_tool_rounds: default 10 unless OPENTEDDY_MAX_TOOL_ROUNDS is set")
+
 
 async def main() -> None:
     print("A. denylist")
