@@ -154,9 +154,85 @@ async def test_http_and_orchestrator() -> None:
     config.worker_mode = False
 
 
+_RUNNER = """
+import runpy, sys
+code = 0
+for path in sys.argv[1:]:
+    try:
+        ns = runpy.run_path(path)
+    except Exception:
+        sys.exit(2)                      # cannot even be collected
+    for name, fn in ns.items():
+        if name.startswith("test_") and callable(fn):
+            try:
+                fn()
+            except AssertionError:
+                code = 1
+sys.exit(code)
+"""
+
+
+async def test_check_reproduction() -> None:
+    import subprocess
+    from config import set_session_workspace
+    from tools.repro_tool import check_reproduction
+
+    def repo(fixed: str, test: str) -> str:
+        d = tempfile.mkdtemp(prefix="wm-repro-")
+        os.makedirs(os.path.join(d, "app")); os.makedirs(os.path.join(d, "tests"))
+        open(os.path.join(d, "app", "ids.py"), "w").write("def parse(v):\n    return int(v)\n")
+        git = ["git", "-c", "user.name=t", "-c", "user.email=t@t"]
+        subprocess.run(git + ["init", "-q"], cwd=d, check=True)
+        subprocess.run(git + ["add", "-A"], cwd=d, check=True)
+        subprocess.run(git + ["commit", "-qm", "base"], cwd=d, check=True)
+        open(os.path.join(d, "app", "ids.py"), "w").write(fixed)
+        open(os.path.join(d, "tests", "test_ids.py"), "w").write(test)
+        return d
+
+    runner = os.path.join(_TMP, "runner.py")
+    open(runner, "w").write(_RUNNER)
+    os.environ["OPENTEDDY_WORKER_TEST_COMMAND"] = f"{sys.executable} {runner}"
+    fixed = ("def parse(v):\n    try:\n        return int(v)\n    except ValueError:\n"
+             "        return None\n\n\ndef helper():\n    return 1\n")
+    header = "import sys, os\nsys.path.insert(0, os.getcwd())\nfrom app.ids import parse\n"
+    cases = {
+        "reproduces": (header + "def test_bad():\n    assert parse('x') is None\n", 1, True),
+        "passes on the bug too": (header + "def test_ok():\n    assert parse('3') == 3\n", 0, False),
+        "needs the fix to import": (
+            "import sys, os\nsys.path.insert(0, os.getcwd())\nfrom app.ids import helper\n"
+            "def test_h():\n    assert helper() == 1\n", 2, False),
+    }
+    for label, (test, code, ok) in cases.items():
+        d = repo(fixed, test)
+        set_session_workspace(d)
+        try:
+            r = await check_reproduction()
+        finally:
+            set_session_workspace(None)
+        res = r["result"]
+        assert r["success"] and res["exit_code"] == code and res["reproduces"] is ok, (label, r)
+        # the fix is back in place, nothing committed
+        assert "except ValueError" in open(os.path.join(d, "app", "ids.py")).read(), label
+        log = subprocess.run(["git", "log", "--oneline"], cwd=d, capture_output=True, text=True).stdout
+        assert len(log.splitlines()) == 1, label
+    print("  ✓ check_reproduction: reproduces / passes on the bug / needs the fix — fix restored, nothing committed")
+
+    from tool_registry import ToolRegistry
+    config.worker_mode = False
+    reg = ToolRegistry(); reg.auto_register_all()
+    assert "check_reproduction" not in reg._tools
+    config.worker_mode = True
+    reg = ToolRegistry(); reg.auto_register_all()
+    assert "check_reproduction" in reg._tools
+    config.worker_mode = False
+    print("  ✓ check_reproduction is registered in worker mode only")
+
+
 async def main() -> None:
     print("A. denylist")
     test_denylist()
+    print("F. check_reproduction")
+    await test_check_reproduction()
     print("B–E. orchestrator, http, startup")
     await test_http_and_orchestrator()
     print("\nALL WORKER MODE TESTS PASS")

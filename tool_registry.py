@@ -608,6 +608,17 @@ class ToolRegistry:
         ):
             self.register(fn, schema, risk)
 
+        # Enterprise worker mode only: tools a personal install never sees
+        # (and whose absence keeps its cached prompt prefix unchanged).
+        try:
+            from config import config as _cfg
+            if getattr(_cfg, "worker_mode", False):
+                from tools.repro_tool import WORKER_TOOLS
+                for fn, schema, risk in WORKER_TOOLS:
+                    self.register(fn, schema, risk)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("worker tools not registered: %s", exc)
+
         logger.info("Auto-registered %d tools.", len(self._tools))
 
 
