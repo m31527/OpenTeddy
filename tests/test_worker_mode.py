@@ -233,6 +233,16 @@ async def test_check_reproduction() -> None:
     assert _ex._MAX_TOOL_ROUNDS == 10
     print("  ✓ max_tool_rounds: default 10 unless OPENTEDDY_MAX_TOOL_ROUNDS is set")
 
+    # No deploy-confirmation block in worker mode (it ran `docker ps` in a
+    # sandbox and the output read as a finding).
+    from orchestrator import Orchestrator
+    goal = "檢查 docker 容器與主機狀態並寫報告"
+    config.worker_mode = True
+    # Worker mode returns before anything on the instance is used.
+    assert await Orchestrator._run_confirmation_checks(None, goal, session_mode="code") == ""
+    config.worker_mode = False
+    print("  ✓ no deploy-confirmation block in worker mode")
+
 
 async def main() -> None:
     print("A. denylist")

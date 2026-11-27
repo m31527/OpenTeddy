@@ -3727,6 +3727,11 @@ class Orchestrator:
         # Skip entirely for non-code modes.
         if session_mode not in ("code", "coding"):
             return ""
+        # Worker mode: the goal mentions hosts and containers as *data* (a
+        # system review); running `docker ps` in the sandbox only appended
+        # "docker: not found" to the answer, which then read as a finding.
+        if getattr(config, "worker_mode", False):
+            return ""
 
         import re as _re
 
