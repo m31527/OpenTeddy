@@ -1,0 +1,63 @@
+name: Bug report
+description: Something didn't work, or OpenTeddy said it was done but wasn't.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Please remove API keys, tokens, personal data and private hostnames from anything you paste.
+        中文或英文都可以。Security problems: please use **Security → Report a vulnerability** instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you asked for, what you expected, and what you got.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. ./openteddy run "…"
+        2. …
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: OpenTeddy version or commit
+      placeholder: "v1.1.8 desktop, or git rev-parse --short HEAD"
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How do you run it?
+      options:
+        - macOS desktop app (.dmg)
+        - Source install (install.sh / run.sh)
+        - Always-on service (openteddy service)
+        - Docker
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: LLM mode
+      options:
+        - Local only
+        - Hybrid (local + cloud fallback)
+        - Full cloud
+        - Not sure
+  - type: input
+    id: env
+    attributes:
+      label: OS, hardware and models
+      placeholder: "macOS 15 / M2 16 GB, Ollama 0.x, gemma4:e2b + qwen3.5:2b"
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant log output (redacted)
+      render: text
