@@ -1,6 +1,8 @@
 <div align="center">
 
-<sub><a href="README.md">English</a> | 繁體中文</sub>
+<sub><a href="README.full.md">English</a> | 繁體中文 · <a href="README.zh-TW.md">← 精簡介紹</a></sub>
+
+<sub>這是完整技術說明。第一次來？先看 <a href="README.zh-TW.md">README.zh-TW.md</a>。</sub>
 
 <img src="static/OpenTeddy-logo.svg" alt="OpenTeddy" width="240" />
 
@@ -701,7 +703,7 @@ curl -s http://localhost:8000/fleet/alerts | python3 -m json.tool
 | 作業系統 | 狀態 | 備註 |
 |----------|------|------|
 | **macOS**（Apple Silicon） | ✅ 原生桌面版 `.dmg`（已簽章＋公證）+ OSS web | 主要開發環境 |
-| **Linux** (x86_64) | ✅ 原生桌面版 `.AppImage` / `.deb` *(v1.0.3 新增)* + OSS web | 透過 GitHub Actions Ubuntu 22.04 runner 自動建置，AppImage 適用任何 glibc 2.34+ 的發行版 |
+| **Linux** (x86_64 / arm64) | ✅ OSS web（原始碼安裝） | 已有桌面版 `.AppImage` / `.deb` 的建置 workflow（`.github/workflows/release-linux.yml`），但目前沒有任何 Release 附上 Linux 桌面安裝檔。 |
 | **Windows（原生）** | ⚠️ 部分支援，建議改用 WSL2 | 見下方注意事項。原生桌面版安裝程式尚在規劃中 |
 | **Windows（WSL2）** | ✅ 完全支援（OSS web） | 等同於 Linux，Windows 使用者推薦此路徑 |
 
@@ -779,7 +781,7 @@ VERIFICATION_ENABLED=false uvicorn main:app --reload
 
 ## 更完整的文件
 
-更多架構圖、API 列表、環境變數說明、自我成長機制、Claude 介入條件表與 Loop Hardening 機制細節，請看 **[英文版 README](README.md)**，本檔只是精簡入門。
+更多架構圖、API 列表、環境變數說明、自我成長機制、Claude 介入條件表與 Loop Hardening 機制細節，請看 **[英文完整版 README](README.full.md)**，本檔只是精簡入門。
 
 ## 支持這個專案
 
@@ -798,7 +800,7 @@ repo 內附帶的第三方內容：
 | 附帶檔案 | 上游來源 | 上游授權 |
 |---|---|---|
 | `cyber_skills/index.json`（內建 755 個專家工作流程的索引） | [mukul975/Anthropic-Cybersecurity-Skills](https://github.com/mukul975/Anthropic-Cybersecurity-Skills)（754 條）+ [mvanhorn/last30days-skill](https://github.com/mvanhorn/last30days-skill)（1 條） | Apache 2.0 + MIT |
-| `tools/doc_to_markdown.py`（包裝 [microsoft/markitdown](https://github.com/microsoft/markitdown)） | 上游 PyPI 套件 | Apache 2.0 |
+| `tools/doc_to_markdown.py`（包裝 [microsoft/markitdown](https://github.com/microsoft/markitdown)） | 上游 PyPI 套件 | MIT |
 
 `cyber_skills/index.json` 是**衍生作品（derivative work）** — 詳見
 `cyber_skills/README.md`。索引中的每一筆都有 `source_repo` 與

@@ -1,6 +1,8 @@
 <div align="center">
 
-<sub>English | <a href="README.zh-TW.md">繁體中文</a></sub>
+<sub>English | <a href="README.zh-TW.full.md">繁體中文</a> · <a href="README.md">← Short overview</a></sub>
+
+<sub>This is the complete technical reference. For a quick introduction, start with <a href="README.md">README.md</a>.</sub>
 
 <img src="static/OpenTeddy-logo.svg" alt="OpenTeddy" width="240" />
 
@@ -14,7 +16,7 @@ actually gets stuck. Turns the work you repeat into reusable skills.
 <sub>local AI agent · autonomous work · self-growing skills · hybrid escalation</sub>
 
 <p>
-  <img alt="Python" src="https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white" />
+  <img alt="Python" src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white" />
   <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white" />
   <img alt="Ollama" src="https://img.shields.io/badge/Ollama-local-black?logo=ollama&logoColor=white" />
   <img alt="Anthropic" src="https://img.shields.io/badge/Claude-Anthropic-D97757" />
@@ -28,8 +30,8 @@ actually gets stuck. Turns the work you repeat into reusable skills.
 
 | | |
 |:-:|:-:|
-| 🍎 **macOS desktop** | [`OpenTeddy-1.0.2-aarch64.dmg`](https://openteddy.net/download/mac) (105 MB, Apple Silicon, signed + notarized) |
-| 🐧 **Linux desktop**  *(NEW)* | `.AppImage` / `.deb` for x86_64 — see [Releases](https://github.com/m31527/OpenTeddy/releases) (auto-built via GitHub Actions on every tag) |
+| 🍎 **macOS desktop** | Apple Silicon `.dmg` (signed + notarized) — [latest release](https://github.com/m31527/OpenTeddy/releases/latest) |
+| 🐧 **Linux desktop** | Not currently published — the Linux build workflow exists, but no `.AppImage` / `.deb` is attached to a release yet. Use the source install below. |
 | 🐧 **Linux / WSL2 OSS** | `curl -fsSL https://openteddy.net/install \| bash` |
 | 🐳 **Docker** | see [Docker Deployment](#docker-deployment) below |
 
@@ -1968,7 +1970,7 @@ them — that's expected for dev iteration.)
 | Platform | Status | Notes |
 |----------|--------|-------|
 | **macOS** (Apple Silicon) | ✅ Native desktop `.dmg` (signed + notarized) + OSS web | Primary development target. |
-| **Linux** (x86_64) | ✅ Native desktop `.AppImage` / `.deb` *(NEW v1.0.3)* + OSS web | Built on Ubuntu 22.04 CI; AppImage works on any glibc 2.34+ distro. |
+| **Linux** (x86_64 / arm64) | ✅ OSS web (source install) | A desktop `.AppImage` / `.deb` workflow exists (`.github/workflows/release-linux.yml`) but no Linux desktop build is published yet. |
 | **Windows (native)** | ⚠️ Partial — use WSL2 if possible | See caveats below. No native desktop installer yet (roadmap). |
 | **Windows (WSL2)** | ✅ Fully supported (OSS web) | Behaves like Linux. Recommended on Windows. |
 
@@ -2034,7 +2036,7 @@ directory, Desktop, Downloads, or any other host folder. That means:
   if the volume is removed.
 
 **If you need the agent to operate on files on your machine, run OpenTeddy
-directly with `uvicorn` (see [Quick Start](#quick-start)) instead of Docker.**
+directly with `uvicorn` (see [Quick Start](#quick-start-manual)) instead of Docker.**
 The native process has full access to your filesystem (subject to your user's
 permissions), which is what most "local assistant" use cases actually want.
 
@@ -2069,7 +2071,7 @@ Third-party content bundled in this repo:
 | Bundled artifact | Source | Upstream license |
 |---|---|---|
 | `cyber_skills/index.json` (the indexed 755-workflow catalogue) | [mukul975/Anthropic-Cybersecurity-Skills](https://github.com/mukul975/Anthropic-Cybersecurity-Skills) (754 entries) + [mvanhorn/last30days-skill](https://github.com/mvanhorn/last30days-skill) (1 entry) | Apache 2.0 + MIT |
-| `tools/doc_to_markdown.py` wrapper around [microsoft/markitdown](https://github.com/microsoft/markitdown) | upstream PyPI package | Apache 2.0 |
+| `tools/doc_to_markdown.py` wrapper around [microsoft/markitdown](https://github.com/microsoft/markitdown) | upstream PyPI package | MIT |
 
 `cyber_skills/index.json` is a **derivative work** — see
 `cyber_skills/README.md` for attribution details. Every indexed entry
