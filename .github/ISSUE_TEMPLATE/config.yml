@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/m31527/OpenTeddy/security/advisories/new
+    about: Please report security issues privately, not as a public issue.
+  - name: Documentation
+    url: https://github.com/m31527/OpenTeddy/blob/main/docs/README.md
+    about: Install, CLI, API and configuration guides.

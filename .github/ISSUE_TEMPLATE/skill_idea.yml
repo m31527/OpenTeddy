@@ -1,0 +1,29 @@
+name: Skill idea
+description: A recurring task OpenTeddy should turn into a reusable skill — or one you built.
+labels: ["skill"]
+body:
+  - type: textarea
+    id: task
+    attributes:
+      label: The recurring task
+      description: What you do repeatedly, how often, and what the finished result looks like.
+    validations:
+      required: true
+  - type: textarea
+    id: io
+    attributes:
+      label: Inputs and outputs
+      placeholder: "Input: a CSV path. Output: reports/<name>.html with one chart."
+  - type: textarea
+    id: services
+    attributes:
+      label: Outside services or credentials it needs
+      description: APIs, sites, logins. Never paste real keys.
+  - type: textarea
+    id: test
+    attributes:
+      label: How can it be tested without private data?
+  - type: input
+    id: code
+    attributes:
+      label: Link to your skill code (optional)
