@@ -1,0 +1,64 @@
+# Benchmarks
+
+How we measure whether OpenTeddy's local-first design actually works:
+**local only vs hybrid vs reusing an ACTIVE skill**, on the same tasks and
+the same hardware. This page is the protocol and the results template.
+**No results are published yet** — numbers appear here only after real runs,
+with their raw files.
+
+The runners already exist; this protocol reuses them:
+
+| Runner | Measures | Docs |
+|---|---|---|
+| `tests/eval/run_eval.py` | Did the task *really* finish (automatic checks), false-success rate, p50/p95 time, local model seconds, cloud escalations and cost | [tests/eval/README.md](../tests/eval/README.md) |
+| `tests/bench/run.py` + `compare.py` | Duration, tokens in/out, cost, subtasks, tool calls per task; diff two runs | [tests/bench/README.md](../tests/bench/README.md) |
+
+## Configurations
+
+1. **Local only** — `OPENTEDDY_LLM_MODE=local`, Ollama.
+2. **Hybrid** — same local models + one named cloud fallback model.
+3. **Skill reuse** — hybrid, after the task's skill has been generated,
+   tested and promoted to `ACTIVE`.
+4. *(Optional)* **vLLM** executor instead of Ollama (Linux + NVIDIA).
+
+## Workload
+
+Fixed, non-sensitive, offline tasks only (no live websites): the eval's
+document, data-report and small-coding tasks, plus a CSV report on
+`examples/sales_sample.csv`. At least **5 runs per task per configuration**;
+record cold (first run after model load) and warm runs separately.
+
+## Metrics
+
+| Metric | Definition |
+|---|---|
+| Task success rate | runs whose artifact passes the automatic check ÷ all runs (the model saying "done" doesn't count) |
+| False success rate | runs reported done whose check failed ÷ all runs |
+| End-to-end latency | task accepted → check passed; median and P95, with n |
+| Peak memory | RAM and VRAM separately; say how it was measured (e.g. `nvidia-smi --query-gpu=memory.used`, `vm_stat`) |
+| Model calls / tokens | local and cloud counted separately |
+| Cloud escalation rate | runs with ≥ 1 escalation ÷ applicable runs |
+| Cloud API cost | from the provider's logged usage at that day's price; hardware and power are separate |
+| Skill reuse | for ACTIVE-skill runs: model calls, time and success vs the same task without the skill |
+
+Not yet captured automatically: peak memory and per-run skill-hit flags —
+record them by hand until the runners add them.
+
+## Record with every result
+
+Hardware (e.g. Apple M-series + RAM; DGX Spark GB10 128 GB unified; each GPU
+separately — never add two cards' VRAM together), OS, OpenTeddy commit,
+Ollama/vLLM version, model names **and quantisation**, context length, date,
+cold/warm.
+
+## Results template
+
+Raw JSON/Markdown from the runners goes in `benchmarks/results/<date>-<machine>/`.
+Summary row per configuration:
+
+| Date | Machine | Commit | Config | Models (quant) | Tasks × runs | Success | False success | p50 / p95 (s) | Cloud calls | Cloud cost | Peak RAM / VRAM |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| — | — | — | — | — | — | — | — | — | — | — | — |
+
+Don't write claims like "saves 90 %" or "a 4B model beats X" unless a table
+here backs them.
