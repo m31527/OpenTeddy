@@ -17,6 +17,9 @@ python-multipart>=0.0.9
 
 # ── Long-term Memory (ChromaDB local vector DB) ────────────────────────────────
 chromadb>=0.5.0
+# chromadb's default embedder calls Tokenizer.enable_truncation, which
+# tokenizers 1.0 removed: with 1.0 every memory write fails on a fresh install.
+tokenizers<1.0
 
 # ── Tool System ────────────────────────────────────────────────────────────────
 # DB tool (SQLAlchemy async)
