@@ -816,6 +816,10 @@ class Executor:
         goal = str(task.get("goal") or "").strip() if isinstance(task, dict) else ""
         if not goal or goal in (description or ""):
             return ""
+        # ~/… written out in full: small models read it as a folder in
+        # their workspace (2026-12-17 Quick Start run).
+        from orchestrator import expand_home_paths
+        goal = expand_home_paths(goal)
         return goal if len(goal) <= 1500 else goal[:1500] + "…"
 
     async def _qwen_execute(

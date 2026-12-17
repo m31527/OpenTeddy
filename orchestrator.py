@@ -703,6 +703,26 @@ def _L(goal: str, key: str) -> str:
     return _FRAMING[_framing_lang(goal)][key]
 
 
+
+# A file path the person typed: ~/…, /…, ./… or ../…, ending in a file
+# name with an extension. Not part of a URL or a longer word.
+_NAMED_PATH_RE = re.compile(
+    r"(?<![\w:/.~-])((?:~|\.{1,2})?/[^\s'\"`<>()\[\]{}，。：；、]*?"
+    r"[\w-]+\.[A-Za-z0-9]{1,8})(?=$|[\s'\"`<>()\[\]{},.:;!?，。：；、！？])"
+)
+
+
+def expand_home_paths(text: str) -> str:
+    """Write ~/… file paths out in full. Small models read "~/X/…" as a
+    folder inside their workspace; the absolute path leaves no room."""
+    if not text or "~" not in text:
+        return text
+    return _NAMED_PATH_RE.sub(
+        lambda m: os.path.expanduser(m.group(1)) if m.group(1).startswith("~") else m.group(1),
+        text,
+    )
+
+
 class Orchestrator:
     """Gemma-powered orchestrator that plans, dispatches, and aggregates."""
 
@@ -2284,7 +2304,39 @@ class Orchestrator:
                     order=0,
                 )
             ]
+        subtasks = self._pin_named_paths(subtasks, req.goal)
         logger.info("Planned %d subtasks for task %s", len(subtasks), req.id)
+        return subtasks
+
+    @staticmethod
+    def _pin_named_paths(subtasks: List[SubTask], goal: str) -> List[SubTask]:
+        """Keep the person's file paths in the steps, ~ expanded.
+
+        The planner rewrites the request into steps and small models drop
+        or misread the folder. On 2026-12-17 "Analyze
+        ~/OpenTeddy/examples/sales_sample.csv" became "read
+        sales_sample.csv", and when the step did keep "~/OpenTeddy/…",
+        qwen3.5:2b read ~ as the session workspace. So a ~ path in a step
+        is written out in full, and a step that names only the file gets
+        the path the person gave (./ and ../ stay as written: they mean
+        the task's workspace, not the server's own folder).
+        """
+        if not subtasks or not goal:
+            return subtasks
+        named: Dict[str, str] = {}
+        for raw in _NAMED_PATH_RE.findall(goal):
+            full = os.path.expanduser(raw)
+            base = os.path.basename(full)
+            if base and base not in named:
+                named[base] = full
+        for st in subtasks:
+            text = expand_home_paths(st.description or "")
+            for base, full in named.items():
+                # Only a bare mention: not already preceded by a folder.
+                pat = re.compile(r"(?<![\w/.~-])" + re.escape(base) + r"(?![\w-])")
+                if pat.search(text):
+                    text = pat.sub(full.replace("\\", "\\\\"), text)
+            st.description = text
         return subtasks
 
     @staticmethod
@@ -4151,7 +4203,11 @@ class Orchestrator:
     def _derive_status(subtasks: List[SubTask]) -> TaskStatus:
         statuses = {st.status for st in subtasks}
         if TaskStatus.FAILED in statuses:
-            if all(s in (TaskStatus.FAILED,) for s in statuses):
+            # Partial success needs at least one step that succeeded. Steps
+            # left PENDING because earlier ones failed don't count: on
+            # 2026-12-17 three failed steps + one never-run step came back
+            # as "completed" and the CLI printed ✓ Done.
+            if not statuses & {TaskStatus.COMPLETED, TaskStatus.ESCALATED}:
                 return TaskStatus.FAILED
             return TaskStatus.COMPLETED  # partial success
         if TaskStatus.ESCALATED in statuses:
