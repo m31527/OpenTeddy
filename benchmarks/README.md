@@ -2,9 +2,8 @@
 
 How we measure whether OpenTeddy's local-first design actually works:
 **local only vs hybrid vs reusing an ACTIVE skill**, on the same tasks and
-the same hardware. This page is the protocol and the results template.
-**No results are published yet** — numbers appear here only after real runs,
-with their raw files.
+the same hardware. This page is the protocol and the results so far.
+Numbers appear here only after real runs, with their raw files.
 
 The runners already exist; this protocol reuses them:
 
@@ -58,7 +57,12 @@ Summary row per configuration:
 
 | Date | Machine | Commit | Config | Models (quant) | Tasks × runs | Success | False success | p50 / p95 (s) | Cloud calls | Cloud cost | Peak RAM / VRAM |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| — | — | — | — | — | — | — | — | — | — | — | — |
+| 2026-12-17 | DGX Spark (GB10, 128 GB) | `9fe6b33` | Local only | gemma4:e4b + qwen4:35b-a3b (Q4_K_M) | README Quick Start CSV report × 5 | 5/5 | 0/5 | 67 / 98 (n=5) | 0 | $0 | not measured |
+| 2026-12-17 | Apple M4 Pro, 24 GB | `b8f44fe`, `9fe6b33` | Local only | gemma4:e2b (Q4_K_M) + qwen3.5:2b (mxfp8) | same task × 4 | 0/4 | 4/4 | — | 0 | $0 | not measured |
+
+Details, reports and the script: [results/2026-12-17-dgx-spark](results/2026-12-17-dgx-spark/README.md).
+The Mac row mixes code before and after the plan-path fix (`9fe6b33`); see
+that page. "p95" with n=5 is the slowest run.
 
 Don't write claims like "saves 90 %" or "a 4B model beats X" unless a table
 here backs them.

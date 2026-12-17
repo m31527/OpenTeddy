@@ -62,7 +62,8 @@ Every item above links to a full write-up in the [complete reference](README.ful
 [Ollama](https://ollama.com) (recommended; the installer pulls two small
 default models, `gemma4:e2b` and `qwen3.5:2b`, so the first run downloads a few GB) ·
 about 8 GB RAM for the default models (16 GB is more comfortable).
-No cloud key is needed.
+No cloud key is needed. The small defaults handle chat and simple tasks;
+data reports like the one in step 3 need a larger executor model (see below).
 
 ### 1. Install
 
@@ -96,10 +97,21 @@ cd ~/OpenTeddy
 ./openteddy run --local-only "Analyze ~/OpenTeddy/examples/sales_sample.csv: monthly revenue trend, top 3 products, one chart. Save as HTML."
 ```
 
-The terminal shows the plan, each tool call, and the result. The report is
-saved in the session's `reports/` folder and appears in the dashboard.
-`examples/sales_sample.csv` ships with the repo. You can paste the same
-sentence into the dashboard instead.
+The terminal shows the plan, each tool call, and the result. If a step
+needs approval (writing a file, installing a package), it asks `approve? [y/N]`.
+The report is saved in the task's session folder under `agent-workspace/` and
+appears in the dashboard. `examples/sales_sample.csv` ships with the repo. You
+can paste the same sentence into the dashboard instead.
+
+**Which model?** We ran this exact task 5 times on a DGX Spark, local only,
+with `gemma4:e4b` as planner and `qwen4:35b-a3b` as executor: **5/5 correct
+reports, median 67 s**. With the 2B defaults on a 24 GB Mac it was 0/4.
+[Details, reports and the script](benchmarks/results/2026-12-17-dgx-spark/README.md).
+To use larger models, pull them with `ollama pull` and pick them in
+**Settings → Model Settings** (Planner Model / Executor Model), or start the
+first time with `GEMMA_MODEL=gemma4:e4b QWEN_MODEL=qwen4:35b-a3b ./run.sh`.
+`qwen4:35b-a3b` is 36 GB in Ollama, so it needs a machine with that much
+free memory.
 
 Stop the server with `./stop.sh`. More commands: [docs/cli.md](docs/cli.md).
 

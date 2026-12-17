@@ -1,0 +1,11 @@
+run=1 exit=0 secs=67
+{"file": "reports/run1.html", "bytes": 63373, "months_correct": "8/8", "top3_correct": true, "chart": true, "pass": true}
+run=2 exit=0 secs=98
+{"file": "reports/run2.html", "bytes": 52024, "months_correct": "8/8", "top3_correct": true, "chart": true, "pass": true}
+run=3 exit=0 secs=43
+{"file": "reports/run3.html", "bytes": 61549, "months_correct": "0/8", "top3_correct": true, "chart": true, "pass": false}
+run=4 exit=0 secs=42
+{"file": "reports/run4.html", "bytes": 61955, "months_correct": "0/8", "top3_correct": true, "chart": true, "pass": false}
+run=5 exit=0 secs=79
+{"file": "reports/run5.html", "bytes": 70719, "months_correct": "8/8", "top3_correct": true, "chart": true, "pass": true}
+DONE
