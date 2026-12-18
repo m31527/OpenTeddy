@@ -59,11 +59,18 @@ Every item above links to a full write-up in the [complete reference](README.ful
 ## Quick Start
 
 **Requirements:** macOS, Linux or Windows via WSL2 · Python 3.10+ · git ·
-[Ollama](https://ollama.com) (recommended; the installer pulls two small
-default models, `gemma4:e2b` and `qwen3.5:2b`, so the first run downloads a few GB) ·
-about 8 GB RAM for the default models (16 GB is more comfortable).
-No cloud key is needed. The small defaults handle chat and simple tasks;
-data reports like the one in step 3 need a larger executor model (see below).
+[Ollama](https://ollama.com) (recommended) · 16 GB memory or more for work tasks.
+No cloud key is needed. The installer picks the models by memory and pulls them:
+
+| Memory | Planner / executor | Download |
+|---|---|---|
+| 64 GB+ | `gemma4:e4b` / `qwen4:35b-a3b` | ~44 GB |
+| 48–63 GB | `gemma4:e4b` / `qwen3.6:35b` | ~30 GB |
+| 16–47 GB | `gemma4:e4b` / `qwen3.5:9b` | ~14 GB |
+| under 16 GB | `gemma4:e2b` / `qwen3.5:2b` | ~8 GB — chat and short text only |
+
+Short on disk, it drops a tier. Override with `GEMMA_MODEL` / `QWEN_MODEL`, or
+`--small-models`. [Test results per tier](benchmarks/results/2026-12-18-model-tiers/README.md).
 
 ### 1. Install
 
@@ -103,15 +110,12 @@ The report is saved in the task's session folder under `agent-workspace/` and
 appears in the dashboard. `examples/sales_sample.csv` ships with the repo. You
 can paste the same sentence into the dashboard instead.
 
-**Which model?** We ran this exact task 5 times on a DGX Spark, local only,
-with `gemma4:e4b` as planner and `qwen4:35b-a3b` as executor: **5/5 correct
-reports, median 67 s**. With the 2B defaults on a 24 GB Mac it was 0/4.
-[Details, reports and the script](benchmarks/results/2026-12-17-dgx-spark/README.md).
-To use larger models, pull them with `ollama pull` and pick them in
-**Settings → Model Settings** (Planner Model / Executor Model), or start the
-first time with `GEMMA_MODEL=gemma4:e4b QWEN_MODEL=qwen4:35b-a3b ./run.sh`.
-`qwen4:35b-a3b` is 36 GB in Ollama, so it needs a machine with that much
-free memory.
+**Which model?** We ran this exact task 5 times per pair, local only:
+`qwen4:35b-a3b` 5/5 (median 67 s), `qwen3.6:35b` 5/5 (134 s), `qwen3.5:9b`
+5/5 (289 s), each with `gemma4:e4b` as planner; the 2B pair 0/4.
+[Details](benchmarks/results/2026-12-18-model-tiers/README.md). To switch
+models later, pull them with `ollama pull` and pick them in
+**Settings → Model Settings** (Planner Model / Executor Model).
 
 Stop the server with `./stop.sh`. More commands: [docs/cli.md](docs/cli.md).
 
@@ -175,12 +179,13 @@ network or running it unattended. To report a vulnerability, see
 | Platform | Status |
 |---|---|
 | macOS, Apple Silicon | ✅ Desktop `.dmg` (signed + notarized) and source install. Primary development target. |
-| Linux x86_64 / arm64 (incl. NVIDIA DGX Spark) | ✅ Source install, web dashboard, optional always-on service. A Linux desktop package is **not** published yet. |
+| Linux x86_64 / arm64 (incl. NVIDIA DGX Spark) | ✅ Source install, web dashboard, optional always-on service. Desktop app: x86_64 AppImage and `.deb` on the [release page](https://github.com/m31527/OpenTeddy/releases/latest) since v1.1.8 (new; no arm64 build). |
 | Windows | ✅ Through WSL2 (recommended). ⚠️ Native Windows is partial — the agent generates POSIX shell commands. |
 | Docker | ✅ `docker compose up -d` — note the container cannot see your host files by default. See [Docker](README.full.md#docker-deployment). |
 
-Default models are small (`gemma4:e2b` planner, `qwen3.5:2b` executor) so
-OpenTeddy runs on a laptop. Larger machines can use stronger executors — see
+The installer sizes the models to the machine (table in Quick Start); under
+16 GB it falls back to `gemma4:e2b` + `qwen3.5:2b`, which can chat but not do
+work tasks. For more options see
 [recommended models](README.full.md#recommended-models-capable-hardware) and
 the optional [vLLM backend](docs/vllm-deployment.md) (Linux + NVIDIA).
 

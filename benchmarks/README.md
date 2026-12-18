@@ -59,8 +59,11 @@ Summary row per configuration:
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | 2026-12-17 | DGX Spark (GB10, 128 GB) | `9fe6b33` | Local only | gemma4:e4b + qwen4:35b-a3b (Q4_K_M) | README Quick Start CSV report × 5 | 5/5 | 0/5 | 67 / 98 (n=5) | 0 | $0 | not measured |
 | 2026-12-17 | Apple M4 Pro, 24 GB | `b8f44fe`, `9fe6b33` | Local only | gemma4:e2b (Q4_K_M) + qwen3.5:2b (mxfp8) | same task × 4 | 0/4 | 4/4 | — | 0 | $0 | not measured |
+| 2026-12-18 | DGX Spark (GB10, 128 GB) | `d1bcb26` | Local only | gemma4:e4b + qwen3.6:35b | same task × 5 | 5/5 | 0/5 | 134 / 279 (n=5) | 0 | $0 | not measured |
+| 2026-12-18 | DGX Spark (GB10, 128 GB) | `d1bcb26` | Local only | gemma4:e4b + qwen3.5:9b | same task × 5 | 5/5 | 0/5 | 289 / 378 (n=5) | 0 | $0 | not measured |
 
 Details, reports and the script: [results/2026-12-17-dgx-spark](results/2026-12-17-dgx-spark/README.md).
+The 2026-12-18 rows (and the eval task set per pair) are in [results/2026-12-18-model-tiers](results/2026-12-18-model-tiers/README.md).
 The Mac row mixes code before and after the plan-path fix (`9fe6b33`); see
 that page. "p95" with n=5 is the slowest run.
 

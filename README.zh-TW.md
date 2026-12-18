@@ -56,10 +56,18 @@ HTML 報告」——它會拆解步驟、呼叫工具（shell、檔案、Python�
 ## 快速開始
 
 **需求：** macOS、Linux，或 Windows 上的 WSL2 · Python 3.10+ · git ·
-[Ollama](https://ollama.com)（建議；安裝程式會拉兩個小型預設模型
-`gemma4:e2b` 與 `qwen3.5:2b`，第一次需要下載數 GB）·
-預設模型約需 8 GB RAM（16 GB 較舒適）。不需要雲端金鑰。小型預設模型適合
-對話與簡單任務；像第 3 步這種資料報告，需要較大的執行模型（見下方）。
+[Ollama](https://ollama.com)（建議）· 要做實際工作需 16 GB 以上記憶體。
+不需要雲端金鑰。安裝程式會依記憶體挑模型並下載：
+
+| 記憶體 | 規劃 / 執行模型 | 下載量 |
+|---|---|---|
+| 64 GB 以上 | `gemma4:e4b` / `qwen4:35b-a3b` | 約 44 GB |
+| 48–63 GB | `gemma4:e4b` / `qwen3.6:35b` | 約 30 GB |
+| 16–47 GB | `gemma4:e4b` / `qwen3.5:9b` | 約 14 GB |
+| 16 GB 以下 | `gemma4:e2b` / `qwen3.5:2b` | 約 8 GB，只適合聊天和短文字 |
+
+硬碟空間不夠會自動降一級。可用 `GEMMA_MODEL` / `QWEN_MODEL` 指定，或加
+`--small-models`。[各級測試結果](benchmarks/results/2026-12-18-model-tiers/README.md)。
 
 ### 1. 安裝
 
@@ -97,13 +105,11 @@ cd ~/OpenTeddy
 資料夾，也會出現在儀表板上。`examples/sales_sample.csv` 隨 repo 附上。也可以
 把同一句話貼進儀表板。
 
-**該用哪個模型？** 我們在 DGX Spark 上、只用本機模型，以 `gemma4:e4b` 規劃、
-`qwen4:35b-a3b` 執行，把這個任務（英文版 README 的英文指令）跑了 5 次：
-**5 次報告全部正確，中位數 67 秒**。在 24 GB 的 Mac 上用 2B 預設模型則是 0/4。
-[細節、報告與腳本](benchmarks/results/2026-12-17-dgx-spark/README.md)。
-要用較大的模型，先 `ollama pull`，再到 **設定 → 模型設定** 選規劃模型與執行模型；
-或第一次啟動時用 `GEMMA_MODEL=gemma4:e4b QWEN_MODEL=qwen4:35b-a3b ./run.sh`。
-`qwen4:35b-a3b` 在 Ollama 裡佔 36 GB，機器需要有這麼多可用記憶體。
+**該用哪個模型？** 這個任務（英文版 README 的英文指令）每組模型只用本機跑 5 次，
+規劃都用 `gemma4:e4b`：`qwen4:35b-a3b` 5/5（中位數 67 秒）、`qwen3.6:35b` 5/5
+（134 秒）、`qwen3.5:9b` 5/5（289 秒）；2B 組合 0/4。
+[細節](benchmarks/results/2026-12-18-model-tiers/README.md)。之後要換模型，先
+`ollama pull`，再到 **設定 → 模型設定** 選規劃模型與執行模型。
 
 用 `./stop.sh` 停止伺服器。更多指令：[docs/cli.md](docs/cli.md)。
 
@@ -160,12 +166,12 @@ function calling 完成每一步；產出檢查會讀取檔案，不符合目標
 | 平台 | 狀態 |
 |---|---|
 | macOS，Apple Silicon | ✅ 桌面版 `.dmg`（已簽章＋公證）與原始碼安裝。主要開發平台。 |
-| Linux x86_64 / arm64（含 NVIDIA DGX Spark） | ✅ 原始碼安裝、網頁儀表板、可選常駐服務。Linux 桌面安裝檔**尚未**發布。 |
+| Linux x86_64 / arm64（含 NVIDIA DGX Spark） | ✅ 原始碼安裝、網頁儀表板、可選常駐服務。桌面 App：v1.1.8 起在[發布頁](https://github.com/m31527/OpenTeddy/releases/latest)提供 x86_64 AppImage 與 `.deb`（新上架；沒有 arm64 版）。 |
 | Windows | ✅ 透過 WSL2（建議）。⚠️ 原生 Windows 僅部分支援——agent 產生的是 POSIX shell 指令。 |
 | Docker | ✅ `docker compose up -d`——預設容器看不到主機上的檔案，見 [Docker](README.full.md#docker-deployment)。 |
 
-預設模型很小（規劃器 `gemma4:e2b`、執行器 `qwen3.5:2b`），筆電就能跑。較強的機器
-可以換更強的執行器，見[建議模型](README.full.md#recommended-models-capable-hardware)
+安裝程式會依機器挑模型（見快速開始的表）；16 GB 以下會用 `gemma4:e2b` +
+`qwen3.5:2b`，能聊天但做不了實際工作。更多選擇見[建議模型](README.full.md#recommended-models-capable-hardware)
 與可選的 [vLLM 後端](docs/vllm-deployment.md)（Linux + NVIDIA）。
 
 ## 文件

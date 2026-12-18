@@ -25,7 +25,7 @@
 三個指令。終點是一份做好的產出，不是「裝好了」。
 
 ```bash
-curl -fsSL https://openteddy.net/install | bash        # Python 3.10+ · 建議裝 Ollama（會拉兩個小模型）
+curl -fsSL https://openteddy.net/install | bash        # Python 3.10+ · 建議裝 Ollama（依記憶體挑模型下載）
 cd ~/OpenTeddy && ./run.sh --open                       # 儀表板在 http://localhost:8000
 ./openteddy run "分析 ~/OpenTeddy/examples/sales_sample.csv：每月營收趨勢、前三名產品、一張圖表，存成 HTML"
 ```

@@ -23,20 +23,28 @@ REPO_URL="https://github.com/m31527/OpenTeddy.git"
 DEFAULT_DIR="$HOME/OpenTeddy"
 MIN_PY_MAJOR=3
 MIN_PY_MINOR=10
-# Defaults match config.py: gemma_model + qwen_model. Pulling them so
-# a fresh install can run tasks out-of-the-box without the user having
-# to guess which models to download.
-#
-# 2026-05-14: bumped to the newer Gemma 4 + Qwen 3.5 series. If either
-# tag isn't on the Ollama catalogue yet (or got renamed upstream), the
-# `ollama pull` below is best-effort — install still completes with a
-# clear warn so the user can retry manually with the correct tag.
-DEFAULT_MODELS=("gemma4:e2b" "qwen3.5:2b")
+# Models: config.py defaults to the smallest pair (gemma4:e2b + qwen3.5:2b).
+
+# 2026-12-18: the 2B pair can chat but can't do work — in the 20-task eval
+# the chat/work gate (planner model) sent every task to chat, and with the
+# gate skipped the executor got 1 of 16 work tasks right. So the installer
+# now picks the planner + executor by this machine's memory. Sizes are
+# Ollama download sizes; both models stay loaded, so each tier leaves room
+# for the OS and the context. GEMMA_MODEL / QWEN_MODEL in the environment
+# override the pick; --small-models keeps the 2B pair.
+#   min GiB  planner      executor          (pair ≈ GB)
+MODEL_TIERS=(
+  "64 gemma4:e4b qwen4:35b-a3b 44"      # tested: Quick Start report 5/5 on DGX Spark
+  "48 gemma4:e4b qwen3.6:35b 30"
+  "16 gemma4:e4b qwen3.5:9b 14"
+  "0 gemma4:e2b qwen3.5:2b 8"           # chat and short text only
+)
 
 # ── Flags ─────────────────────────────────────────────────────────────────
 INSTALL_DIR="${OPENTEDDY_DIR:-$DEFAULT_DIR}"
 FORCE=0
 SKIP_MODELS=0
+SMALL_MODELS=0
 DRY_RUN=0
 DEBUG=0
 
@@ -59,6 +67,7 @@ while [[ $# -gt 0 ]]; do
     --dir)         INSTALL_DIR="$2"; shift ;;
     --force)       FORCE=1 ;;
     --skip-models) SKIP_MODELS=1 ;;
+    --small-models) SMALL_MODELS=1 ;;
     --dry-run)     DRY_RUN=1 ;;
     --debug)       DEBUG=1; set -x ;;
     -h|--help)
@@ -71,13 +80,17 @@ Quick start:
 Options (pass via: ... | bash -s -- --flag):
   --dir <path>      Install location (default: \$HOME/OpenTeddy)
   --force           Overwrite an existing non-git directory
-  --skip-models     Don't pull default Ollama models (gemma4:e2b, qwen3.5:2b)
+  --skip-models     Don't pull any Ollama models
+  --small-models    Use the smallest pair (gemma4:e2b + qwen3.5:2b) whatever
+                    the memory; good for chat, not for work tasks
   --dry-run         Print what would happen, change nothing
   --debug           Verbose shell trace (set -x)
   -h, --help        This message
 
 Environment:
   OPENTEDDY_DIR     Alternative to --dir (same default)
+  GEMMA_MODEL       Planner / chat model to use instead of the memory-based pick
+  QWEN_MODEL        Executor model to use instead of the memory-based pick
 
 The installer is idempotent: re-running on an existing install updates
 to latest main, refreshes pip deps, and skips already-pulled models.
@@ -203,20 +216,67 @@ else
   fi
 fi
 
-# ── Default models (Ollama-only step) ─────────────────────────────────────
-# Pulling the two defaults config.py expects (gemma4:e2b + qwen3.5:2b) means
-# `./run.sh` after install can serve real tasks without the user having to
-# guess what to pull. Skipped when Ollama isn't installed (warned already)
-# or --skip-models was passed (for users who already have other models).
-bold "▶ Default models"
-if [[ "$SKIP_MODELS" = "1" ]]; then
-  info "skipped (--skip-models)"
-elif ! command -v ollama >/dev/null; then
-  info "Ollama not installed — skipping default-model pull"
-elif [[ "$DRY_RUN" = "1" ]]; then
-  info "[dry-run] would pull: ${DEFAULT_MODELS[*]}"
+# ── Models (Ollama-only step) ─────────────────────────────────────────────
+# Pick the planner + executor pair from MODEL_TIERS by total memory (and
+# free disk: a pair that doesn't fit on disk drops a tier), write it to
+# .env for a fresh install, and pull it. Skipped when Ollama isn't
+# installed (warned already) or --skip-models was passed.
+mem_gib() {
+  local b=""
+  if [[ "$(uname -s)" = "Darwin" ]]; then
+    b=$(sysctl -n hw.memsize 2>/dev/null)
+  elif [[ -r /proc/meminfo ]]; then
+    b=$(awk '/^MemTotal:/ {print $2 * 1024}' /proc/meminfo)
+  fi
+  [[ -n "$b" ]] && echo $(( ${b%.*} / 1073741824 )) || echo 0
+}
+free_disk_gb() {  # free space where Ollama keeps models
+  local d="${OLLAMA_MODELS:-$HOME/.ollama}"
+  [[ -d "$d" ]] || d="$HOME"
+  df -Pk "$d" 2>/dev/null | awk 'NR==2 {printf "%d", $4 / 1000000}'
+}
+
+bold "▶ Models"
+MEM=$(mem_gib); DISK=$(free_disk_gb); DISK=${DISK:-0}
+PLANNER=""; EXECUTOR=""
+for tier in "${MODEL_TIERS[@]}"; do
+  read -r min p e gb <<<"$tier"
+  [[ "$SMALL_MODELS" = "1" && "$min" != "0" ]] && continue
+  (( MEM >= min )) || continue
+  if (( DISK < gb + 5 )) && [[ "$min" != "0" ]]; then
+    warn "$p + $e needs ~${gb} GB of disk; only ${DISK} GB free — trying a smaller pair"
+    continue
+  fi
+  PLANNER="$p"; EXECUTOR="$e"; break
+done
+PLANNER="${GEMMA_MODEL:-$PLANNER}"; EXECUTOR="${QWEN_MODEL:-$EXECUTOR}"
+info "${MEM} GiB memory, ${DISK} GB free disk → planner $PLANNER, executor $EXECUTOR"
+if [[ "$EXECUTOR" = "qwen3.5:2b" ]]; then
+  warn "small models: fine for chat; work tasks (reports, code, files) need a bigger executor"
+fi
+
+# Settings are stored on the first start, so .env only matters for a
+# fresh install; an existing one keeps the models picked in Settings.
+if [[ "$DRY_RUN" = "1" ]]; then
+  info "[dry-run] would write GEMMA_MODEL=$PLANNER QWEN_MODEL=$EXECUTOR to $INSTALL_DIR/.env"
+elif [[ -f "$INSTALL_DIR/openteddy.db" ]]; then
+  info "existing install: models stay as set in Settings → Model Settings"
+elif grep -qE '^(GEMMA_MODEL|QWEN_MODEL)=' "$INSTALL_DIR/.env" 2>/dev/null; then
+  info ".env already names the models — leaving it"
 else
-  for m in "${DEFAULT_MODELS[@]}"; do
+  printf '\n# Picked by install.sh for %s GiB memory\nGEMMA_MODEL=%s\nQWEN_MODEL=%s\n' \
+    "$MEM" "$PLANNER" "$EXECUTOR" >> "$INSTALL_DIR/.env"
+  ok "models written to .env (change later in Settings → Model Settings)"
+fi
+
+if [[ "$SKIP_MODELS" = "1" ]]; then
+  info "pull skipped (--skip-models)"
+elif ! command -v ollama >/dev/null; then
+  info "Ollama not installed — skipping model pull"
+elif [[ "$DRY_RUN" = "1" ]]; then
+  info "[dry-run] would pull: $PLANNER $EXECUTOR"
+else
+  for m in "$PLANNER" "$EXECUTOR"; do
     # `ollama list` columns: NAME  ID  SIZE  MODIFIED. Match on column 1.
     if ollama list 2>/dev/null | awk 'NR>1 {print $1}' | grep -qx "$m"; then
       ok "$m already pulled"

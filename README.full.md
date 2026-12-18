@@ -46,7 +46,7 @@ actually gets stuck. Turns the work you repeat into reusable skills.
 Three commands. The destination is a finished artifact, not an installed program.
 
 ```bash
-curl -fsSL https://openteddy.net/install | bash        # Python 3.10+ · Ollama recommended (pulls two small models)
+curl -fsSL https://openteddy.net/install | bash        # Python 3.10+ · Ollama recommended (pulls models sized to your memory)
 cd ~/OpenTeddy && ./run.sh --open                       # dashboard at http://localhost:8000
 ./openteddy run "Analyze ~/OpenTeddy/examples/sales_sample.csv: monthly revenue trend, top 3 products, one chart. Save as HTML."
 ```
@@ -305,7 +305,7 @@ The installer:
 - detects Ollama (warn-only if missing — cloud LLMs still work)
 - `git clone`s OpenTeddy to `~/OpenTeddy`
 - creates `.venv` + `pip install -r requirements.txt`
-- pulls the two default Ollama models (`gemma4:e2b`, `qwen3.5:2b`) if Ollama is present
+- picks a planner + executor pair by memory and free disk, writes it to `.env` and pulls it if Ollama is present (tiers: [README → Quick Start](README.md#quick-start))
 - prints next-steps instructions
 
 It's **idempotent** — re-run any time to pull the latest source + refresh deps. All work scoped to `$HOME/OpenTeddy`, no `sudo`, no secondary scripts fetched.
@@ -415,7 +415,7 @@ stopping before the restart if they conflict. Add your own short names
 
 > ⚠️ **`--host 0.0.0.0` opens the agent to every machine that can reach the port.** The agent has `shell_exec_write` / `delete_file` and other powerful tools. Only use `0.0.0.0` when you trust every device on that network — a private home LAN, a Tailscale tailnet, or a server behind a real firewall. For public servers, put it behind nginx / Caddy / Cloudflare Tunnel with auth. **For "I want to use OpenTeddy from my phone", the recommended setup is `--host 0.0.0.0` + Tailscale — see [Remote Access](#remote-access-phone--telegram--tailscale).**
 
-Customisation flags for the **installer**: `--dir <path>`, `--force`, `--skip-models`. See `./install.sh --help`.
+Customisation flags for the **installer**: `--dir <path>`, `--force`, `--skip-models`, `--small-models`. See `./install.sh --help`.
 
 ## Quick Start (manual)
 
