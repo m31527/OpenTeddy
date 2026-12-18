@@ -51,11 +51,13 @@ cd ~/OpenTeddy && ./run.sh --open                       # dashboard at http://lo
 ./openteddy run "Analyze ~/OpenTeddy/examples/sales_sample.csv: monthly revenue trend, top 3 products, one chart. Save as HTML."
 ```
 
-The terminal shows the plan, each tool call, and the result; the report
-lands in the session's `reports/` folder and appears in the dashboard with
-a 📎 chip. `examples/sales_sample.csv` ships with the repo so this works
-before you point it at your own data. Prefer the browser? Paste the same
-sentence into the dashboard.
+The terminal shows the plan, each tool call, and the result. If a step needs approval (writing a file, running a command), it asks `approve? [y/N]`. The report is saved in the task's session folder under `agent-workspace/` and appears in the dashboard. `examples/sales_sample.csv` ships with the repo. You can paste the same sentence into the dashboard instead.
+
+**Which model?** We ran this exact task 5 times on a DGX Spark, local only, with `gemma4:e4b` as planner and `qwen4:35b-a3b` as executor: **5/5 correct reports, median 67 s**. With the 2B defaults on a 24 GB Mac it was 0/4. [Details, reports and the script](benchmarks/README.md). To use larger models, pull them with `ollama pull` and pick them in Settings → Model Settings (Planner Model / Executor Model), or start the first time with `GEMMA_MODEL=gemma4:e4b QWEN_MODEL=qwen4:35b-a3b ./run.sh`. `qwen4:35b-a3b` is 36 GB in Ollama, so it needs a machine with that much free memory.
+
+
+
+
 
 No cloud key is needed for this. Add one later and OpenTeddy starts
 escalating hard failures and growing skills — see *Pick your path*.

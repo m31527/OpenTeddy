@@ -30,10 +30,12 @@ cd ~/OpenTeddy && ./run.sh --open                       # 儀表板在 http://lo
 ./openteddy run "分析 ~/OpenTeddy/examples/sales_sample.csv：每月營收趨勢、前三名產品、一張圖表，存成 HTML"
 ```
 
-終端機會顯示計畫、每一次工具呼叫和結果；報告會落在該 session 的
-`reports/` 資料夾，儀表板上會出現 📎 下載晶片。`examples/sales_sample.csv`
-隨 repo 附上，所以在接你自己的資料之前就能先跑通。想用瀏覽器？把同一句話
-貼進儀表板就行。
+終端機會顯示計畫、每次工具呼叫與結果。需要核准的步驟（寫入檔案、安裝套件）會詢問 `approve? [y/N]`。報告存在 `agent-workspace/` 下該任務的 session 資料夾，也會出現在儀表板上。`examples/sales_sample.csv` 隨 repo 附上。也可以把同一句話貼進儀表板。
+
+**該用哪個模型？** 我們在 DGX Spark 上、只用本機模型，以 `gemma4:e4b` 規劃、`qwen4:35b-a3b` 執行，把這個任務（英文版 README 的英文指令）跑了 5 次：**5 次報告全部正確，中位數 67 秒**。在 24 GB 的 Mac 上用 2B 預設模型則是 0/4。[細節、報告與腳本](benchmarks/README.md)。要用較大的模型，先 `ollama pull`，再到設定 → 模型設定選規劃模型與執行模型；或第一次啟動時用 `GEMMA_MODEL=gemma4:e4b QWEN_MODEL=qwen4:35b-a3b ./run.sh`。`qwen4:35b-a3b` 在 Ollama 裡佔 36 GB，機器需要有這麼多可用記憶體。
+
+
+
 
 這一步**不需要任何雲端金鑰**。之後加一把，OpenTeddy 才會開始在卡住時升級、
 並把重複工作長成技能 —— 見「選你的路」。
