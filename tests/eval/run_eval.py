@@ -201,7 +201,10 @@ def run_task(client: httpx.Client, task: Dict[str, Any], ws: str, args: argparse
         context["eval_browser_key"] = rig.key
     t0 = time.monotonic()
     try:
-        body = {"intent": goal, "workspace_dir": ws, "auto_lane": True, "context": context}
+        # auto_lane: the chat/work gate decides, as in the dashboard and
+        # Telegram. --direct skips it, as `openteddy run` does.
+        body = {"intent": goal, "workspace_dir": ws,
+                "auto_lane": not getattr(args, "direct", False), "context": context}
         if getattr(args, "local_only", False):
             body["privacy"] = "local_only"     # the session never calls a cloud model
         acc = client.post("/tasks", json=body, timeout=60).json()
@@ -361,6 +364,8 @@ def main() -> int:
     ap.add_argument("--executor", default="", help="run with this executor model, then put the previous one back")
     ap.add_argument("--local-only", action="store_true",
                     help="every task in a local-only session: no cloud model at all (no escalation)")
+    ap.add_argument("--direct", action="store_true",
+                    help="skip the chat/work gate and always start work, like `openteddy run` (default: the gate decides, like the dashboard)")
     ap.add_argument("--ollama", default=os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434"))
     ap.add_argument("--compare", nargs=2, metavar=("A.json", "B.json"))
     args = ap.parse_args()
@@ -406,7 +411,8 @@ def main() -> int:
         restore = switch_executor(client, args.executor, args.ollama.rstrip("/"))
         meta["executor"] = args.executor
     print(f"Eval {stamp}: {len(tasks)} tasks × {args.runs} on {meta['executor']} / {meta['planner']}"
-          + (" · local only" if args.local_only else "") + (f" · vLLM {meta['vllm']}" if meta["vllm"] else ""))
+          + (" · local only" if args.local_only else "") + (" · direct (no gate)" if args.direct else "")
+          + (f" · vLLM {meta['vllm']}" if meta["vllm"] else ""))
     try:
         return _run_all(client, tasks, args, meta, stamp)
     finally:
