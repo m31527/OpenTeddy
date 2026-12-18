@@ -157,8 +157,18 @@ if [[ "$DRY_RUN" = "1" ]]; then
 elif [[ -d "$INSTALL_DIR/.git" ]]; then
   # Update path. --ff-only refuses to merge — if the user made local
   # changes we want to halt loudly rather than silently rebasing them.
-  ( cd "$INSTALL_DIR" && git pull --ff-only --depth 1 origin main ) \
-    || die "git pull failed. Resolve conflicts manually in $INSTALL_DIR, or rm -rf it and re-run install.sh."
+  # The first clone is shallow; fetch the full history once (the repo is
+  # ~11 MB). `git pull --depth 1` here made the new commit a second,
+  # parentless root, so every later update failed with "cannot
+  # fast-forward" even on an untouched install (2026-12-18).
+  ( cd "$INSTALL_DIR" \
+    && if [[ "$(git rev-parse --is-shallow-repository)" = "true" ]]; then
+         git fetch -q --unshallow origin main
+       else
+         git fetch -q origin main
+       fi \
+    && git merge -q --ff-only FETCH_HEAD ) \
+    || die "update failed: local changes or commits in $INSTALL_DIR stop a fast-forward. Keep them with git stash / a branch, or rm -rf it and re-run install.sh."
   ok "updated to $(cd "$INSTALL_DIR" && git rev-parse --short HEAD)"
 else
   # --depth 1: shallow clone, ~3x faster + smaller download for users
