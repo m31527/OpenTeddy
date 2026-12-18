@@ -34,9 +34,6 @@ cd ~/OpenTeddy && ./run.sh --open                       # 儀表板在 http://lo
 
 **該用哪個模型？** 我們在 DGX Spark 上、只用本機模型，以 `gemma4:e4b` 規劃、`qwen4:35b-a3b` 執行，把這個任務（英文版 README 的英文指令）跑了 5 次：**5 次報告全部正確，中位數 67 秒**。在 24 GB 的 Mac 上用 2B 預設模型則是 0/4。[細節、報告與腳本](benchmarks/README.md)。要用較大的模型，先 `ollama pull`，再到設定 → 模型設定選規劃模型與執行模型；或第一次啟動時用 `GEMMA_MODEL=gemma4:e4b QWEN_MODEL=qwen4:35b-a3b ./run.sh`。`qwen4:35b-a3b` 在 Ollama 裡佔 36 GB，機器需要有這麼多可用記憶體。
 
-
-
-
 這一步**不需要任何雲端金鑰**。之後加一把，OpenTeddy 才會開始在卡住時升級、
 並把重複工作長成技能 —— 見「選你的路」。
 
