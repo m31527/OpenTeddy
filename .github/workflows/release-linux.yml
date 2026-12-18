@@ -102,8 +102,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '20'
-          cache: 'npm'
-          cache-dependency-path: desktop/package-lock.json
+          # No npm cache: the desktop repo has no package-lock.json, and
+          # setup-node fails when the cache path doesn't resolve.
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
@@ -145,10 +145,9 @@ jobs:
           #   release.sh on the maintainer's Mac. Just build whatever
           #   version is currently checked out.
           # --release: drop the dev- prefix from output filenames.
-          desktop/scripts/build_linux.sh --release --no-bump --no-install
-          # --no-install just skips a redundant `npm install` — Tauri
-          #   already does an install during `tauri build` and we
-          #   re-installed via the setup-node action cache anyway.
+          # npm install runs here: nothing else installs the Tauri CLI
+          #   and frontend deps (there is no npm cache any more).
+          desktop/scripts/build_linux.sh --release --no-bump
 
       - name: List build outputs
         run: |
