@@ -424,6 +424,9 @@ _PLAN_STRICT_HEADER = """\
 # parameter scale is much better at not-over-decomposing when forced
 # to compress to a single sentence first.
 _PLAN_INTENT_FIRST_HEADER = """\
+【語言】subtask 的 description 用使用者 goal 的語言寫：使用者用英文，就寫英文；
+用中文，就寫中文。下面的範例是中文，不代表要用中文。
+
 【規劃前必做三步 — 順序很重要】
 
 步驟 1：先用「一句話」寫出使用者真正想要什麼。
@@ -2698,6 +2701,12 @@ class Orchestrator:
         "code-fence with no runnable definitions.\n"
         "  • Goal asks for an analysis with numeric results, file just "
         "lists what the analysis WOULD compute.\n\n"
+        "The message may also give the PERSON'S REQUEST, the words the "
+        "whole task started from. Steps sometimes do more than their own "
+        "share: if the file is a real artifact that fulfils the person's "
+        "request, PASS it even when this step's GOAL only asked for part "
+        "of it (e.g. the step said to check a file exists, and the agent "
+        "already produced the requested report).\n\n"
         "Reply STRICTLY with a JSON object — no markdown fences, no "
         "preamble — in this exact shape:\n"
         "A report whose figures are zero or empty is still a REAL artifact when it "
@@ -2763,9 +2772,21 @@ class Orchestrator:
             logger.debug("Verifier could not read %s: %s", path, exc)
             return None
 
+        # The person's own words: a step can produce the whole deliverable
+        # ahead of plan (2026-12-18 dashboard run: step "ls the CSV" wrote
+        # the finished report, and the judge failed it against "ls").
+        request = ""
+        try:
+            task = await self.tracker.get_task(st.parent_task_id)
+            goal = str((task or {}).get("goal") or "").strip()
+            if goal and goal not in (st.description or ""):
+                request = goal if len(goal) <= 1500 else goal[:1500] + "…"
+        except Exception:  # noqa: BLE001
+            request = ""
         user_msg = (
             f"GOAL: {st.description}\n\n"
-            f"PRODUCED FILE: {os.path.basename(path)}\n"
+            + (f"PERSON'S REQUEST: {request}\n\n" if request else "")
+            + f"PRODUCED FILE: {os.path.basename(path)}\n"
             f"FILE CONTENT (first {len(content)} chars):\n"
             f"------\n{content}\n------"
         )
@@ -2835,7 +2856,9 @@ class Orchestrator:
         # mode Laya's verdict is logged next to the model's; once the kind
         # is promoted, a confident Laya answer skips the model call.
         import decide as _decide
-        _state = (f"GOAL: {st.description}\nFILE: {os.path.basename(path)}\n"
+        _state = (f"GOAL: {st.description}\n"
+                  + (f"PERSON'S REQUEST: {request[:600]}\n" if request else "")
+                  + f"FILE: {os.path.basename(path)}\n"
                   f"CONTENT:\n{content[:2500]}")
         _dec = await _decide.yes_no(
             _decide.KIND_JUDGE, _state,
@@ -3067,7 +3090,7 @@ class Orchestrator:
 ▸ 動作任務（使用者要做一件事，結果是 side effect）
   關鍵動詞：部署 / 安裝 / 修復 / 設定 / 啟動 / 確認 / 跑 / deploy /
             install / fix / configure / run / start
-  → 寫一段簡潔的繁體中文簡報（30-200 字），描述做了什麼、結果如何。
+  → 用使用者原本的語言寫一段簡潔的簡報（30-200 字），描述做了什麼、結果如何。
 
 【判斷流程】
   1. 看使用者的 goal 動詞 → 推斷是「成品」還是「動作」。
@@ -3099,7 +3122,7 @@ class Orchestrator:
 - 只能描述記錄裡真實存在的內容；不相關的忽略。
 - 成品任務優先：使用者明確要產出 X，就交付 X 的內容本身。
 - 不確定就傾向把 python_exec 最後一段結構化 stdout 原樣返回。
-- 動作任務才用繁體中文簡報；成品任務跟隨使用者原本的語言。
+- 一律用使用者原本的語言：使用者用英文就用英文，用中文就用繁體中文（範例是中文，不代表要用中文）。
 - 若 render_chart_report / write_file 有產出檔案，動作摘要末尾
   加一行「📎 產出：<relative/path.html>」。
 - 記錄最後一行「實際改動或新增的檔案」是系統量到的事實：
