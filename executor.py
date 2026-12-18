@@ -113,6 +113,28 @@ _FAILURE_SIGNAL_RE = re.compile(
     re.IGNORECASE,
 )
 _FAILURE_CLAMP_CONFIDENCE = 0.3
+
+# Tools whose failure a later successful call of the SAME tool undoes:
+# each call is self-contained (fresh interpreter, whole-file write), so
+# "python_exec failed on a wrong path, then succeeded with the right one"
+# means the work got done. Shell tools are not here: a later `ls` that
+# succeeds says nothing about the build or `compose up` that failed.
+_RECOVERABLE_TOOLS = frozenset({
+    "python_exec", "csv_describe", "write_file", "file_write",
+    "edit_file", "db_query_to_csv",
+})
+
+
+def _track_failure_signal(failed: set, tool_name: str, signal: bool, success) -> None:
+    """Update the set of tools whose latest call showed a hard failure.
+
+    A failure signal adds the tool. A clean, successful call of a
+    recoverable tool removes it again. The attempt's confidence is
+    clamped only while the set is non-empty."""
+    if signal:
+        failed.add(tool_name)
+    elif success and tool_name in _RECOVERABLE_TOOLS:
+        failed.discard(tool_name)
 _OUTPUT_PREVIEW_CHARS = 500
 
 # Refusal patterns — Qwen/Gemma sometimes hallucinate "I'm just a language
@@ -977,7 +999,9 @@ class Executor:
                 tools = [t for t in tools if (t.get("function") or {}).get("name") not in _kb.TOOL_NAMES]
         except Exception:  # noqa: BLE001
             pass
-        objective_failure_seen = False
+        # Tools whose latest call showed a hard failure; see
+        # _track_failure_signal. Non-empty at the end → clamp confidence.
+        failed_tools: set = set()
 
         # Duplicate-call tracker. Small local models (Qwen 2.5 3B) routinely
         # re-call the same tool with the same args because their
@@ -1437,7 +1461,7 @@ class Executor:
                         "that it was NOT done. If your answer only reports what the page says, give it again "
                         "unchanged.")})
                     continue
-                return self._finalize_response(raw_text, objective_failure_seen)
+                return self._finalize_response(raw_text, bool(failed_tools))
 
             # ── Process tool calls ────────────────────────────────────────────
             _note = _answer_text(message.get("content") or "").strip()
@@ -1764,16 +1788,26 @@ class Executor:
                     # failure regex.
                     "cyber_skill_lookup",
                 }
-                if not objective_failure_seen and tool_name not in _DATA_ONLY_TOOLS:
+                if tool_name not in _DATA_ONLY_TOOLS:
                     tool_result_text = json.dumps(
                         tool_result, ensure_ascii=False
                     )
-                    if _FAILURE_SIGNAL_RE.search(tool_result_text):
-                        objective_failure_seen = True
+                    _signal = bool(_FAILURE_SIGNAL_RE.search(tool_result_text))
+                    _had = tool_name in failed_tools
+                    _track_failure_signal(
+                        failed_tools, tool_name, _signal, tool_result.get("success"),
+                    )
+                    if _signal and not _had:
                         logger.info(
                             "Objective failure signal detected in tool "
                             "result (tool=%s, task=%s) — will clamp "
                             "confidence to force escalation.",
+                            tool_name, task_id,
+                        )
+                    elif _had and tool_name not in failed_tools:
+                        logger.info(
+                            "Tool %s succeeded after an earlier failure "
+                            "(task=%s) — no longer clamping for it.",
                             tool_name, task_id,
                         )
 
@@ -2034,7 +2068,7 @@ class Executor:
         except Exception as exc:  # noqa: BLE001
             return f"Executor error (forced final): {exc}", 0.0, None, None
 
-        return self._finalize_response(raw_text, objective_failure_seen)
+        return self._finalize_response(raw_text, bool(failed_tools))
 
     # ── Helpers ───────────────────────────────────────────────────────────────
 

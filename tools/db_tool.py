@@ -364,7 +364,7 @@ async def db_query_to_csv(sql: str, output_path: str) -> Dict[str, Any]:
     pandas / Chart.js.
 
     The output_path is resolved relative to the session workspace
-    (config.agent_workspace_dir) — absolute paths and paths that
+    (per-session folder, else config.agent_workspace_dir) — absolute paths and paths that
     escape the workspace are rejected to stop the model from writing
     SQL exports into /etc/.
     """
@@ -383,8 +383,8 @@ async def db_query_to_csv(sql: str, output_path: str) -> Dict[str, Any]:
             duration_ms=_ms(start),
         )
     # Workspace-relative path; reject anything that tries to escape.
-    from config import config
-    ws = os.path.abspath(config.agent_workspace_dir)
+    from config import effective_workspace_dir
+    ws = os.path.abspath(effective_workspace_dir())
     abs_out = os.path.abspath(os.path.join(ws, output_path))
     if not abs_out.startswith(ws + os.sep) and abs_out != ws:
         return make_result(

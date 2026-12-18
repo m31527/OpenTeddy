@@ -45,11 +45,17 @@ logger = logging.getLogger(__name__)
 
 def _workspace_root(working_dir: Optional[str]) -> Path:
     """Mirror file_tool's resolution: explicit working_dir wins, else
-    the global agent_workspace_dir from config."""
+    the session's effective workspace (per-session folder, falling back
+    to the global agent_workspace_dir).
+
+    Anchoring to the global dir made list_directory('uploads') and
+    python_exec('uploads/x.csv') disagree about where 'uploads' is: a
+    file attached in the dashboard was visible to one tool and "not
+    found" by the other, and the run burned its retries on that."""
     if working_dir:
         return Path(working_dir).expanduser().resolve()
-    from config import config
-    return Path(config.agent_workspace_dir).expanduser().resolve()
+    from config import effective_workspace_dir
+    return Path(effective_workspace_dir()).expanduser().resolve()
 
 
 def _resolve(path: str, working_dir: Optional[str]) -> Path:
