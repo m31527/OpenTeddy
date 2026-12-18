@@ -228,14 +228,14 @@ fi
 echo
 bold "✅ OpenTeddy installed at $INSTALL_DIR"
 echo
-echo "  Start the backend:"
+echo "  Start the backend (opens http://localhost:8000):"
 echo "    cd $INSTALL_DIR && ./run.sh --open"
 echo
-echo "  Or, if you want it on a different port:"
+echo "  On another port (opens http://localhost:8001):"
 echo "    cd $INSTALL_DIR && ./run.sh --port 8001 --open"
 echo
-echo "  Then open:"
-echo "    http://localhost:8000"
+echo "  For CLI commands on port 8001, set:"
+echo "    export OPENTEDDY_URL=http://127.0.0.1:8001"
 echo
 echo "  Using cloud LLMs (no Ollama needed):"
 echo "    Settings → Cloud LLM Provider → pick Anthropic / OpenAI / Gemini / Deepseek / OpenRouter"
