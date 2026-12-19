@@ -925,6 +925,7 @@ class Executor:
             if k not in _internal_ctx_keys
         }
         request_block = ""
+        from orchestrator import reply_language
         _request = await self._person_request(task_id, description)
         if _request:
             request_block = (
@@ -932,7 +933,10 @@ class Executor:
                 "this step is one part of it):\n" + _request + "\n"
                 "Do only this step, but where the step leaves out or changes "
                 "a detail the person gave — a file name, an argument, a "
-                "number, a format, a rule — follow the person's words.\n\n"
+                "number, a format, a rule — follow the person's words.\n"
+                f"Write your reply, and any text in files you make, in "
+                f"{reply_language(_request)}, even if this step is written "
+                f"in another language.\n\n"
             )
         # Knowledge-base entries that match the person's words (knowledge.py).
         import knowledge as _kb

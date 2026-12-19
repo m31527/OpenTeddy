@@ -14,6 +14,10 @@ still clamped to 0.30 confidence because one earlier call had failed.
      session workspace, the same folder list_directory uses
   B. _track_failure_signal: a later clean success of a recoverable tool
      clears its earlier failure; shell failures stay
+  C. reply_language names the language of the person's words; the
+     dashboard's English attachment header does not count
+  D. _answer_not_just_a_path: an answer that is only a file name is
+     replaced by the fullest completed step's answer
 
     .venv/bin/python tests/test_dashboard_uploads.py
 """
@@ -88,6 +92,32 @@ _track_failure_signal(s, "python_exec", True, False)
 _track_failure_signal(s, "shell_exec", True, False)
 _track_failure_signal(s, "python_exec", False, True)
 check("one recovered, one not → still clamped", s == {"shell_exec"})
+
+print("C. reply language from the person's words")
+from orchestrator import reply_language  # noqa: E402
+HDR = ("[Attachments in workspace — use these paths directly, do not re-upload:\n"
+       "  - uploads/sales_sample.csv (1.7 KB, text/csv)\n]\n\n")
+check("English request → English", reply_language("Analyze sales.csv: monthly trend") == "English")
+check("English under the header → English", reply_language(HDR + "Analyze uploads/sales.csv") == "English")
+check("short Chinese under the English header → Chinese", reply_language(HDR + "分析這個檔案").startswith("Traditional Chinese"))
+check("Chinese with a file name → Chinese", reply_language("幫我分析 sales.csv 的每月營收").startswith("Traditional Chinese"))
+
+print("D. an answer that is only a file name")
+from models import AgentRole, SubTask, TaskStatus  # noqa: E402
+from orchestrator import _answer_not_just_a_path  # noqa: E402
+
+
+def step(result: str, status=TaskStatus.COMPLETED) -> SubTask:
+    st = SubTask(parent_task_id="t", description="d", agent=AgentRole.EXECUTOR, order=0)
+    st.result, st.status = result, status
+    return st
+
+
+full = "Report ready.\n| Month | Revenue |\n" + "| 2026-01 | $4,580 |\n" * 8
+out = _answer_not_just_a_path("sales_report.html", [step(full), step("ok")])
+check("bare file name → fullest step answer + file", out.startswith("Report ready.") and out.endswith("📎 sales_report.html"))
+check("real summary kept", _answer_not_just_a_path("Saved to sales_report.html: revenue grew.", [step(full)]) == "Saved to sales_report.html: revenue grew.")
+check("failed steps are not used", _answer_not_just_a_path("sales_report.html", [step(full, TaskStatus.FAILED)]) == "sales_report.html")
 
 print()
 print("FAILED: " + ", ".join(FAILS) if FAILS else "all passed")

@@ -665,6 +665,42 @@ def _framing_lang(goal: str) -> str:
     return "zh" if cjk / total > 0.30 else "en"
 
 
+_BARE_PATH_RE = re.compile(r"^[`'\"]?[\w./~-]+\.[A-Za-z0-9]{1,6}[`'\"]?$")
+
+
+def _answer_not_just_a_path(summary: str, subtasks: List[SubTask]) -> str:
+    """The summary model sometimes answers with nothing but the output
+    file's name (2026-12-18/19 dashboard runs: "sales_report.html")
+    while the steps had written the whole analysis. Then the fullest
+    completed step's own answer is used, with the file name under it."""
+    text = (summary or "").strip()
+    if not _BARE_PATH_RE.match(text):
+        return summary
+    done = [st.result.strip() for st in subtasks
+            if st.status == TaskStatus.COMPLETED and (st.result or "").strip()]
+    if not done:
+        return summary
+    best = max(done, key=len)
+    if len(best) <= len(text) + 20:
+        return summary
+    return f"{best}\n\n📎 {text.strip(chr(96))}"
+
+
+_ATTACH_HEADER_RE = re.compile(r"^\s*\[Attachments in workspace[^\]]*\]\s*", re.S)
+
+
+def reply_language(goal: str) -> str:
+    """Name of the language to answer in, from the person's own words.
+
+    "Answer in the person's language" alone did not work: with Chinese
+    system prompts, gemma4:e4b and qwen3.6:35b answered an English
+    request in Chinese (2026-12-19 dashboard runs). Naming the language
+    does. The dashboard's English attachment header is ignored, or a
+    short Chinese request would read as English."""
+    text = _ATTACH_HEADER_RE.sub("", goal or "")
+    return "English" if _framing_lang(text) == "en" else "Traditional Chinese (繁體中文)"
+
+
 # Labels rendered into the user-visible summary + confirmation block.
 # Keep keys identical across locales so the call sites stay flat.
 _FRAMING: Dict[str, Dict[str, str]] = {
@@ -1407,6 +1443,7 @@ class Orchestrator:
             else:
                 # 全部地端完成 → 用 Gemma 讀取工具記錄，產出中文完成報告
                 summary = await self._gemma_summarize(req.goal, tool_log_text, task_id=req.id)
+                summary = _answer_not_just_a_path(summary, subtasks)
 
             # 6. 任務完成後自動執行確認指令，把結果附加到 summary
             #    Only runs for Code-mode deploys — Chat/Analytic don't
@@ -3144,7 +3181,8 @@ class Orchestrator:
             _clock_note()
             + f"用戶的目標：{goal}\n\n"
             f"工具執行記錄：\n{tool_log}\n\n"
-            "請根據以上記錄生成完成報告。"
+            "請根據以上記錄生成完成報告。\n"
+            f"Reply language: {reply_language(goal)}. Write the whole answer in it."
         )
         # Same cloud-aware routing as planning — see _orchestrator_complete.
         result = await self._orchestrator_complete(
