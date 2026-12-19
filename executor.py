@@ -765,6 +765,16 @@ class Executor:
         except Exception as exc:  # noqa: BLE001
             logger.debug("workspace diff failed: %s", exc)
             return
+        # HTML a script wrote (python_exec, shell) that loads Chart.js from
+        # a CDN gets the bundled copy inlined, like write_file does.
+        from tools.offline_charts import localize_file
+        import os as _os
+        for i, (fpath, _size) in enumerate(new_files):
+            if localize_file(fpath):
+                try:
+                    new_files[i] = (fpath, _os.path.getsize(fpath))
+                except OSError:
+                    pass
         await self._emit_file_cards(workspace_path, subtask, new_files)
 
     async def emit_files(self, subtask: SubTask, paths: List[str]) -> None:

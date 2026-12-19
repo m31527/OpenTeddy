@@ -71,10 +71,18 @@ async def write_file(path: str, content: str) -> Dict[str, Any]:
     try:
         p = _resolve_path(path)
         p.parent.mkdir(parents=True, exist_ok=True)
+        inlined = 0
+        if p.suffix.lower() in (".html", ".htm"):
+            # A CDN Chart.js tag becomes the bundled copy, so the page
+            # draws its charts offline (tools/offline_charts.py).
+            from tools.offline_charts import localize_chart_scripts
+            content, inlined = localize_chart_scripts(content)
         p.write_text(content, encoding="utf-8")
-        return make_result(True, result={"path": str(p),
-                                          "bytes_written": len(content.encode())},
-                           duration_ms=_ms(start))
+        result = {"path": str(p), "bytes_written": len(content.encode())}
+        if inlined:
+            result["note"] = ("Chart.js from the CDN was replaced with the bundled copy, "
+                              "inlined: the page works offline.")
+        return make_result(True, result=result, duration_ms=_ms(start))
     except Exception as exc:  # noqa: BLE001
         return make_result(False, error=str(exc), duration_ms=_ms(start))
 
@@ -106,6 +114,9 @@ async def edit_file(path: str, old_text: str, new_text: str, replace_all: bool =
                 f"old_text appears {n} times. Include more of the surrounding lines so it is unique, "
                 "or set replace_all to change every one."), duration_ms=_ms(start))
         out = text.replace(old_text, new_text) if replace_all else text.replace(old_text, new_text, 1)
+        if p.suffix.lower() in (".html", ".htm"):
+            from tools.offline_charts import localize_chart_scripts
+            out = localize_chart_scripts(out)[0]
         p.write_text(out, encoding="utf-8")
         at = out.find(new_text) if new_text else text.find(old_text)
         line = out.count("\n", 0, max(at, 0)) + 1

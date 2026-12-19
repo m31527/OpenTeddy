@@ -61,9 +61,63 @@ def test_page_look_shots_not_deliverables():
     check("page_look screenshot not listed", "look-120000.png" not in names)
 
 
+def test_model_written_html_localized():
+    from tools.offline_charts import localize_chart_scripts, localize_file
+    page = ('<html><head>'
+            '<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>'
+            '<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0"></script>'
+            '</head><body><canvas id="c"></canvas><script>new Chart(c,{type:"bar"})</script></body></html>')
+    out, n = localize_chart_scripts(page)
+    check("CDN chart.js@4 + datalabels swapped", n == 2 and "cdn.jsdelivr" not in out)
+    check("page's own script kept", 'new Chart(c,{type:"bar"})' in out)
+    for url, want in [("https://cdn.jsdelivr.net/npm/chart.js", 1),
+                      ("https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js", 1),
+                      ("https://unpkg.com/chart.js@latest/dist/chart.umd.js", 1),
+                      ("https://cdn.jsdelivr.net/npm/chart.js@2.9.4", 0),
+                      ("https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js", 0),
+                      ("https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns", 0),
+                      ("/static/vendor/chart.umd.js", 0)]:
+        check(f"{url[-45:]} -> {want}", localize_chart_scripts(f'<script src="{url}"></script>')[1] == want)
+    with tempfile.TemporaryDirectory() as d:
+        f = os.path.join(d, "r.html")
+        open(f, "w").write(page)
+        check("localize_file rewrites in place", localize_file(f) == 2
+              and "cdn.jsdelivr" not in open(f).read())
+        t = os.path.join(d, "r.txt"); open(t, "w").write(page)
+        check("non-html left alone", localize_file(t) == 0)
+
+
+def test_write_file_localizes_html():
+    import config
+    from tools import file_tool
+    with tempfile.TemporaryDirectory() as d:
+        old = getattr(config, "effective_workspace_dir")
+        config.effective_workspace_dir = lambda: d
+        try:
+            page = '<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>'
+            r = asyncio.run(file_tool.write_file(os.path.join(d, "x.html"), page))
+            body = open(os.path.join(d, "x.html")).read()
+        finally:
+            config.effective_workspace_dir = old
+    ok = r.get("success") if isinstance(r, dict) else False
+    check("write_file ok", bool(ok))
+    check("write_file inlined Chart.js", "cdn.jsdelivr" not in body and "Chart.js 4.4.0" in body)
+
+
+def test_output_line_has_no_language_label():
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    src = open(os.path.join(root, "orchestrator.py"), encoding="utf-8").read()
+    i = src.index("你是任務結果產生器")
+    check("summary prompt asks for bare 📎 line", "「📎 <relative/path.html>」" in src[i:]
+          and "📎 產出：" not in src[i:i + 6000])
+
+
 if __name__ == "__main__":
     test_report_inlines_chartjs()
     test_dashboard_loads_local_chartjs()
     test_page_look_shots_not_deliverables()
+    test_model_written_html_localized()
+    test_write_file_localizes_html()
+    test_output_line_has_no_language_label()
     print("\nall passed" if not FAILS else f"\n{len(FAILS)} failed")
     sys.exit(1 if FAILS else 0)

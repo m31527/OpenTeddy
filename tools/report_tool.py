@@ -35,6 +35,7 @@ import time
 from typing import Any, Dict, List, Optional, Tuple
 
 from tool_registry import RiskLevel, make_result
+from tools.offline_charts import CHARTJS, DATALABELS, vendor_js
 
 logger = logging.getLogger(__name__)
 
@@ -213,19 +214,6 @@ def _markdown_to_html(src: str) -> Tuple[str, int]:
         flush_text()
 
     return "\n".join(out), chart_count
-
-
-# ── Vendored chart scripts (inlined into every report) ────────────────────────
-
-_VENDOR_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                           "static", "vendor")
-
-
-def _vendor_js(name: str) -> str:
-    """Contents of static/vendor/<name>, read once per call (a report is
-    rendered a handful of times per task; no cache needed)."""
-    with open(os.path.join(_VENDOR_DIR, name), encoding="utf-8") as fh:
-        return fh.read()
 
 
 # ── HTML document template ────────────────────────────────────────────────────
@@ -516,8 +504,8 @@ async def render_chart_report(
         .replace("__TIMESTAMP__", datetime.now().strftime("%Y-%m-%d %H:%M"))
         # Last: the scripts are big and must not be scanned for the other
         # placeholders. str.replace never treats the script text as a pattern.
-        .replace("__CHARTJS__", _vendor_js("chart.umd.js"))
-        .replace("__DATALABELS__", _vendor_js("chartjs-plugin-datalabels.min.js"))
+        .replace("__CHARTJS__", vendor_js(CHARTJS))
+        .replace("__DATALABELS__", vendor_js(DATALABELS))
     )
 
     try:

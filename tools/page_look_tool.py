@@ -73,6 +73,10 @@ def target_url(target: str) -> Tuple[Optional[str], Optional[str]]:
     p = _resolve_path(path)
     if not p.is_file():
         return None, f"File not found: {p}"
+    # A page a script wrote with Chart.js from a CDN would show blank
+    # charts offline; inline the bundled copy before looking.
+    from tools.offline_charts import localize_file
+    localize_file(str(p))
     return p.as_uri(), None
 
 

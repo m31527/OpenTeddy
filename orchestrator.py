@@ -3158,7 +3158,7 @@ class Orchestrator:
     完成 Q1 銷售分析報告部署。
     - 容器 sales-nginx 已啟動，listen :8080
     - 3 張圖表渲染完成
-    📎 產出：reports/q1_analysis.html
+    📎 reports/q1_analysis.html
 
 【規則】
 - 絕不要寫「我是 AI 我不能...」—— 只描述實際發生的事。
@@ -3167,7 +3167,7 @@ class Orchestrator:
 - 不確定就傾向把 python_exec 最後一段結構化 stdout 原樣返回。
 - 一律用使用者原本的語言：使用者用英文就用英文，用中文就用繁體中文（範例是中文，不代表要用中文）。
 - 若 render_chart_report / write_file 有產出檔案，動作摘要末尾
-  加一行「📎 產出：<relative/path.html>」。
+  加一行「📎 <relative/path.html>」（只有 📎 和路徑，不加「產出」等任何語言的字）。
 - 記錄最後一行「實際改動或新增的檔案」是系統量到的事實：
   只有列在那裡的檔案，才能說「已修好／已調整／已改／已建立／已存」。
   使用者要改東西、但那一行寫「沒有」→ 直接說**還沒改好**，
