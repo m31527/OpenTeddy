@@ -7,6 +7,7 @@ attachments or a video link for anything longer) so clones stay fast.
 | File | What | Made with |
 |---|---|---|
 | `social-preview.png` | GitHub social preview, 1280×640 | `python3 scripts/make_social_preview.py . docs/media/social-preview.png` |
+| `demo-local-data-analysis.gif` | Demo 1, dashboard: local-only session, CSV attached, English request → answer and HTML report with chart (22 s, real run on a DGX Spark, qwen3.6:35b + gemma4:e4b, 2026-12-19) | Claude in Chrome GIF recorder against a fresh test install |
 
 To use the social preview: Repository **Settings → General → Social preview → Edit → Upload an image** (needs admin).
 
