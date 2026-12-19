@@ -12532,6 +12532,82 @@
       );
     }
 
+    // Models sometimes write inline LaTeX such as "$\rightarrow$" that
+    // nothing on the page typesets. Turn the common symbol commands into
+    // plain characters. Only $…$ spans that START with a backslash
+    // command are touched, so dollar amounts ("$4,580.00") stay as they
+    // are; a span with a command we don't know is left untouched.
+    const _LATEX_SYMBOLS = {
+      rightarrow: '→', to: '→', longrightarrow: '⟶', Rightarrow: '⇒',
+      leftarrow: '←', gets: '←', Leftarrow: '⇐', leftrightarrow: '↔',
+      uparrow: '↑', downarrow: '↓', nearrow: '↗', searrow: '↘',
+      times: '×', cdot: '·', div: '÷', pm: '±', mp: '∓',
+      approx: '≈', sim: '∼', neq: '≠', ne: '≠', le: '≤', leq: '≤',
+      ge: '≥', geq: '≥', ll: '≪', gg: '≫', infty: '∞', degree: '°',
+      checkmark: '✓', triangle: '△', Delta: 'Δ', delta: 'δ', sum: 'Σ',
+      '%': '%', '$': '$', '&': '&', '#': '#', ',': ' ', ';': ' ', quad: ' ',
+    };
+    function _latexToText(src) {
+      const conv = (body) => {
+        let ok = true;
+        const out = body
+          .replace(/\\text(?:bf|it|rm)?\{([^{}]*)\}/g, '$1')
+          .replace(/\\([A-Za-z]+|[%$&#,;])\s*/g, (all, name) => {
+            if (name in _LATEX_SYMBOLS) return _LATEX_SYMBOLS[name];
+            ok = false; return all;
+          })
+          .replace(/[{}]/g, '')
+          .replace(/ {2,}/g, ' ')
+          .trim();
+        return ok ? out : null;
+      };
+      return src
+        .replace(/\$(\\[^$\n]{1,60}?)\$/g, (all, body) => {
+          const t = conv(body);
+          return t === null ? all : t;
+        })
+        .replace(/\\(rightarrow|leftarrow|Rightarrow|times|approx)\b\s*/g,
+                 (all, name) => _LATEX_SYMBOLS[name]);
+    }
+
+    // GFM pipe table → <table>. `tlines` are the table's own lines
+    // (header, separator, rows), already HTML-escaped; leading
+    // indentation is allowed, so a table nested under a list item works.
+    function _renderMdTable(tlines, inline) {
+      const splitRow = (row) => {
+        let s = row.trim();
+        if (s.startsWith('|')) s = s.slice(1);
+        if (s.endsWith('|'))   s = s.slice(0, -1);
+        return s.split('|').map(c => c.trim());
+      };
+      const aligns = splitRow(tlines[1]).map(c => {
+        const left  = c.startsWith(':');
+        const right = c.endsWith(':');
+        if (left && right) return 'center';
+        if (right)         return 'right';
+        if (left)          return 'left';
+        return null;
+      });
+      const headCells = splitRow(tlines[0]);
+      const bodyRows = tlines.slice(2).map(splitRow);
+      const styleFor = (i) => aligns[i] ? ` style="text-align:${aligns[i]}"` : '';
+      const headHtml =
+        '<thead><tr>' +
+        headCells.map((c, i) => `<th${styleFor(i)}>${inline(c)}</th>`).join('') +
+        '</tr></thead>';
+      const bodyHtml = bodyRows.length
+        ? '<tbody>' +
+          bodyRows.map(r =>
+            '<tr>' +
+            r.map((c, i) => `<td${styleFor(i)}>${inline(c)}</td>`).join('') +
+            '</tr>'
+          ).join('') +
+          '</tbody>'
+        : '';
+      return `<div class="md-table-wrap"><table class="md-table">${headHtml}${bodyHtml}</table></div>`;
+    }
+    const _MD_TABLE_SEP = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
+
     function renderMarkdown(text) {
       if (!text) return '';
       let src = String(text).replace(/\r\n/g, '\n');
@@ -12547,7 +12623,7 @@
         return `\n\n§§CB${codeBlocks.length - 1}§§\n\n`;
       });
 
-      src = escHtml(src);
+      src = escHtml(_latexToText(src));
 
       const inline = (s) => s
         .replace(/\*\*([^*\n]+?)\*\*/g, '<strong>$1</strong>')
@@ -12590,53 +12666,6 @@
         if ((m = block.match(/^## (.+)$/)))   { out.push(`<h3>${inline(m[1])}</h3>`); continue; }
         if ((m = block.match(/^# (.+)$/)))    { out.push(`<h2>${inline(m[1])}</h2>`); continue; }
 
-        // GFM-style pipe table:
-        //   | col1 | col2 |
-        //   |:---|---:|       ← separator row, alignment via colons
-        //   | a    | 1    |
-        // The block must have ≥ 2 lines AND the second line must look
-        // like a separator (only |, -, :, and whitespace). We render to
-        // an <table> with .md-table styling — much nicer than the raw
-        // pipes the analytic agent loves to emit.
-        const tlines = block.split('\n').filter(l => l.trim().length);
-        if (tlines.length >= 2 && /^\s*\|?[\s\-:|]+\|?\s*$/.test(tlines[1]) && tlines[1].includes('-')) {
-          const splitRow = (row) => {
-            // Strip the optional leading/trailing pipes, then split on
-            // the remaining ones. Cells are escaped already (block went
-            // through escHtml above), so we only need to inline()-format.
-            let s = row.trim();
-            if (s.startsWith('|')) s = s.slice(1);
-            if (s.endsWith('|'))   s = s.slice(0, -1);
-            return s.split('|').map(c => c.trim());
-          };
-          const aligns = splitRow(tlines[1]).map(c => {
-            const left  = c.startsWith(':');
-            const right = c.endsWith(':');
-            if (left && right) return 'center';
-            if (right)         return 'right';
-            if (left)          return 'left';
-            return null;
-          });
-          const headCells = splitRow(tlines[0]);
-          const bodyRows = tlines.slice(2).map(splitRow);
-          const styleFor = (i) => aligns[i] ? ` style="text-align:${aligns[i]}"` : '';
-          const headHtml =
-            '<thead><tr>' +
-            headCells.map((c, i) => `<th${styleFor(i)}>${inline(c)}</th>`).join('') +
-            '</tr></thead>';
-          const bodyHtml = bodyRows.length
-            ? '<tbody>' +
-              bodyRows.map(r =>
-                '<tr>' +
-                r.map((c, i) => `<td${styleFor(i)}>${inline(c)}</td>`).join('') +
-                '</tr>'
-              ).join('') +
-              '</tbody>'
-            : '';
-          out.push(`<div class="md-table-wrap"><table class="md-table">${headHtml}${bodyHtml}</table></div>`);
-          continue;
-        }
-
         const lines = block.split('\n');
         let listBuf = [];
         let textBuf = [];
@@ -12650,10 +12679,23 @@
           out.push(`<p>${textBuf.map(inline).join('<br>')}</p>`);
           textBuf = [];
         };
-        for (const line of lines) {
+        // A pipe table can sit anywhere in a block, also indented under a
+        // list item: a line with "|" followed by a separator row starts
+        // one, and it runs while lines keep containing "|".
+        for (let i = 0; i < lines.length; i++) {
+          const line = lines[i];
+          if (line.includes('|') && i + 1 < lines.length &&
+              _MD_TABLE_SEP.test(lines[i + 1]) && lines[i + 1].includes('-')) {
+            flushList(); flushText();
+            let j = i + 2;
+            while (j < lines.length && lines[j].includes('|') && lines[j].trim()) j++;
+            out.push(_renderMdTable(lines.slice(i, j), inline));
+            i = j - 1;
+            continue;
+          }
           const li = line.match(/^[ \t]*[\*\-][ \t]+(.+)$/);
           if (li) { flushText(); listBuf.push(li[1]); }
-          else    { flushList(); textBuf.push(line); }
+          else    { flushList(); textBuf.push(line.trim() ? line.replace(/^[ \t]+/, '') : line); }
         }
         flushList();
         flushText();
