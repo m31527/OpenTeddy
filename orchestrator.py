@@ -335,7 +335,7 @@ _PLAN_SYSTEM_ANALYTIC = """\
 
   路徑 B（適合要分享/存檔）：
      **呼叫 `render_chart_report` 工具**，把同樣的 markdown + ```chart
-     區塊傳給它，它會輸出一個 standalone HTML 檔（含 Chart.js CDN）。
+     區塊傳給它，它會輸出一個 standalone HTML 檔（Chart.js 已內嵌，離線也能顯示圖表）。
      → 最後一步的 description 直接寫：
        「呼叫 render_chart_report(markdown=..., output_path='reports/q1.html')」
      → **絕對不要**叫 executor「寫 Python 腳本產 HTML 模板」—

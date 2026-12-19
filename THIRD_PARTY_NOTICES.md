@@ -11,6 +11,7 @@ changes any license.
 | Bundled artifact | Source | Upstream license |
 |---|---|---|
 | `cyber_skills/index.json` (indexed 755-workflow catalogue) | [mukul975/Anthropic-Cybersecurity-Skills](https://github.com/mukul975/Anthropic-Cybersecurity-Skills) (754 entries) + [mvanhorn/last30days-skill](https://github.com/mvanhorn/last30days-skill) (1 entry) | Apache 2.0 + MIT |
+| `static/vendor/chart.umd.js`, `static/vendor/chartjs-plugin-datalabels.min.js` — loaded by the dashboard and inlined into reports from `render_chart_report` | [Chart.js](https://github.com/chartjs/Chart.js) v4.4.0 and [chartjs-plugin-datalabels](https://github.com/chartjs/chartjs-plugin-datalabels) v2.2.0, unmodified from their npm packages | MIT (license texts in `static/vendor/LICENSE-*.md`) |
 | `tools/doc_to_markdown.py` — a wrapper around [microsoft/markitdown](https://github.com/microsoft/markitdown) (installed from PyPI, not vendored) | upstream PyPI package | MIT (markitdown) — the wrapper itself is OpenTeddy code |
 
 `cyber_skills/index.json` is a **derivative work** — see

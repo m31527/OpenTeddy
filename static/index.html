@@ -14,12 +14,12 @@
   <link rel="manifest" href="/static/site.webmanifest">
   <!-- Chart.js for Analytic-mode charts rendered from ```chart JSON
        blocks in agent responses. UMD build ships the global `Chart`. -->
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <script src="/static/vendor/chart.umd.js"></script>
   <!-- Datalabels plugin — paints values / percentages directly onto
        slices and bars so the user reads numbers off the chart without
        hovering. Registered globally below so the agent's chart specs
        inherit datalabels by default unless they explicitly opt out. -->
-  <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
+  <script src="/static/vendor/chartjs-plugin-datalabels.min.js"></script>
   <script src="/static/i18n.js"></script>
   <!-- Theme fonts (fall back to the system UI font offline) -->
   <link rel="preconnect" href="https://fonts.googleapis.com">

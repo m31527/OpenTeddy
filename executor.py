@@ -567,6 +567,7 @@ _ARTIFACT_SCAN_SKIP_DIRS: frozenset = frozenset({
     ".git", "node_modules", ".venv", "venv", "__pycache__",
     ".pytest_cache", ".mypy_cache", "target",  # rust target dir
     ".next", "dist", "build",
+    ".page_look",   # page_look screenshots: the agent's own checks, not output
 })
 
 

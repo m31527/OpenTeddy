@@ -16,15 +16,12 @@ Why this exists:
   and returns the saved file's path + size + chart count.
 
 The rendered HTML:
-  - Embeds Chart.js v4 from jsDelivr CDN (same version the UI uses).
+  - Inlines Chart.js v4 + the datalabels plugin from static/vendor/ (the
+    same files the UI loads), so the report draws its charts with no
+    internet: local-first, and safe to email as a single attachment.
   - Uses the same ``` ```chart ``` ``` JSON convention the agent already knows.
   - Minimal CSS — looks decent out of the box, readable on mobile.
-  - No external dependencies at runtime beyond Chart.js itself.
-
-If you open the file offline, charts won't render (CDN unreachable).
-For fully-offline reports, vendor Chart.js locally — out of scope for
-Slice 1; the common case is "share a link / email an attachment that
-opens in a browser with internet".
+  - No external requests at runtime.
 """
 
 from __future__ import annotations
@@ -218,6 +215,19 @@ def _markdown_to_html(src: str) -> Tuple[str, int]:
     return "\n".join(out), chart_count
 
 
+# ── Vendored chart scripts (inlined into every report) ────────────────────────
+
+_VENDOR_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                           "static", "vendor")
+
+
+def _vendor_js(name: str) -> str:
+    """Contents of static/vendor/<name>, read once per call (a report is
+    rendered a handful of times per task; no cache needed)."""
+    with open(os.path.join(_VENDOR_DIR, name), encoding="utf-8") as fh:
+        return fh.read()
+
+
 # ── HTML document template ────────────────────────────────────────────────────
 
 _HTML_TEMPLATE = """<!DOCTYPE html>
@@ -226,10 +236,10 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>__TITLE__</title>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-<!-- Datalabels plugin paints values / percentages directly onto bars and
-     pie slices so the user reads numbers off the chart at a glance. -->
-<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
+<!-- Chart.js v4.4.0 + chartjs-plugin-datalabels v2.2.0 (MIT), inlined so
+     the report works offline. Datalabels paints values onto bars / slices. -->
+<script>__CHARTJS__</script>
+<script>__DATALABELS__</script>
 <style>
   :root {
     --bg: #faf9f7; --surface: #fff; --border: #e5e0d8;
@@ -504,6 +514,10 @@ async def render_chart_report(
         .replace("__TITLE__", html.escape(title))
         .replace("__BODY__", body_html)
         .replace("__TIMESTAMP__", datetime.now().strftime("%Y-%m-%d %H:%M"))
+        # Last: the scripts are big and must not be scanned for the other
+        # placeholders. str.replace never treats the script text as a pattern.
+        .replace("__CHARTJS__", _vendor_js("chart.umd.js"))
+        .replace("__DATALABELS__", _vendor_js("chartjs-plugin-datalabels.min.js"))
     )
 
     try:
@@ -537,7 +551,7 @@ async def render_chart_report(
             "title":         title,
             "hint": (
                 f"Report saved. Open {rel} in a browser to view "
-                f"(internet needed for Chart.js CDN). "
+                f"(charts work offline). "
                 + (f"{chart_count} chart(s) embedded." if chart_count
                    else "No chart blocks were provided — add "
                         "```chart JSON blocks to the markdown if you "
