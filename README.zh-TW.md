@@ -26,6 +26,12 @@ OpenTeddy 不是聊天視窗。你給它一個目標——「分析這個 CSV，
 HTML 報告」——它會拆解步驟、呼叫工具（shell、檔案、Python、網頁、資料庫、你的
 瀏覽器）、檢查產出的檔案是不是真的符合要求，再把結果交給你。
 
+<p align="center">
+  <img src="docs/media/demo-local-data-analysis.gif" alt="OpenTeddy 儀表板：附上 CSV，agent 在本機規劃並執行分析，回傳附圖表的 HTML 報告" width="820" />
+  <br/>
+  <sub>真實操作，只用本機模型（DGX Spark 上的 qwen3.6:35b + gemma4:e4b）：附上 CSV、要一份報告，約 30 秒拿到回答和附圖表的 HTML 報告。畫面中的請求是英文。</sub>
+</p>
+
 ## 為什麼選 OpenTeddy？
 
 - **本地優先。** 規劃與執行透過 Ollama 在你自己的硬體上跑。標記為「僅本地」的

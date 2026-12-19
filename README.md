@@ -27,6 +27,12 @@ give me an HTML report with a chart"* — and it plans the steps, calls tools
 (shell, files, Python, web, databases, your browser), checks that the file it
 produced is really what you asked for, and hands you the result.
 
+<p align="center">
+  <img src="docs/media/demo-local-data-analysis.gif" alt="OpenTeddy dashboard: a CSV is attached, the agent plans and runs the analysis locally, and returns an HTML report with a chart" width="820" />
+  <br/>
+  <sub>A real run, local models only (qwen3.6:35b + gemma4:e4b on a DGX Spark): attach a CSV, ask for a report, get an answer and an HTML report with a chart in about 30 seconds.</sub>
+</p>
+
 ## Why OpenTeddy?
 
 - **Local-first.** Planning and execution run on your own hardware through
