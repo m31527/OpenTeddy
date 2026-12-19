@@ -668,6 +668,9 @@ def _framing_lang(goal: str) -> str:
 _BARE_PATH_RE = re.compile(r"^[`'\"]?[\w./~-]+\.[A-Za-z0-9]{1,6}[`'\"]?$")
 
 
+_JUDGE_NOTE_RE = re.compile(r"\n*\[deliverable-judge\][^\n]*")
+
+
 def _answer_not_just_a_path(summary: str, subtasks: List[SubTask]) -> str:
     """The summary model sometimes answers with nothing but the output
     file's name (2026-12-18/19 dashboard runs: "sales_report.html")
@@ -676,7 +679,10 @@ def _answer_not_just_a_path(summary: str, subtasks: List[SubTask]) -> str:
     text = (summary or "").strip()
     if not _BARE_PATH_RE.match(text):
         return summary
-    done = [st.result.strip() for st in subtasks
+    # Step results carry the deliverable judge's note for the summary
+    # model ("[deliverable-judge] report.html: …"); that is internal and
+    # must not reach the person.
+    done = [_JUDGE_NOTE_RE.sub("", st.result).strip() for st in subtasks
             if st.status == TaskStatus.COMPLETED and (st.result or "").strip()]
     if not done:
         return summary

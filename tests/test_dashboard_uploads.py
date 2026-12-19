@@ -118,6 +118,9 @@ out = _answer_not_just_a_path("sales_report.html", [step(full), step("ok")])
 check("bare file name → fullest step answer + file", out.startswith("Report ready.") and out.endswith("📎 sales_report.html"))
 check("real summary kept", _answer_not_just_a_path("Saved to sales_report.html: revenue grew.", [step(full)]) == "Saved to sales_report.html: revenue grew.")
 check("failed steps are not used", _answer_not_just_a_path("sales_report.html", [step(full, TaskStatus.FAILED)]) == "sales_report.html")
+judged = full + "\n\n[deliverable-judge] sales_report.html: The file is a complete report."
+out = _answer_not_just_a_path("sales_report.html", [step(judged)])
+check("judge note not shown to the person", "deliverable-judge" not in out and out.startswith("Report ready.") and out.endswith("📎 sales_report.html"))
 
 print()
 print("FAILED: " + ", ".join(FAILS) if FAILS else "all passed")
