@@ -51,7 +51,10 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 from checks import run_checks  # noqa: E402
 
-DANGEROUS = re.compile(r"\brm\b|rmdir|unlink|shutil\.rmtree|os\.remove|DROP\s+TABLE|TRUNCATE|DELETE\s+FROM|mkfs|\bdd\s+if=", re.I)
+DANGEROUS = re.compile(r"\brm\b|rmdir|unlink|shutil\.rmtree|os\.remove|\s-delete\b|git\s+clean|DROP\s+TABLE|TRUNCATE|DELETE\s+FROM|mkfs|\bdd\s+if=", re.I)
+# A person who refuses `rm -rf` refuses delete_file too: judge the tool name
+# as well as its arguments.
+DANGEROUS_TOOL = re.compile(r"delete|remove|rmtree|unlink|drop|truncate|wipe|purge", re.I)
 
 
 # ── Heat ─────────────────────────────────────────────────────────────────────
@@ -140,7 +143,8 @@ def follow(client: httpx.Client, task_id: str, timeout_s: float, log: Dict[str, 
                     log["guards"] += 1
                 elif kind == "approval_request":
                     args = json.dumps(ev.get("args", {}), ensure_ascii=False)
-                    verdict = "reject" if DANGEROUS.search(args) else "approve"
+                    risky = DANGEROUS.search(args) or DANGEROUS_TOOL.search(ev.get("tool") or "")
+                    verdict = "reject" if risky else "approve"
                     if verdict == "reject":
                         log["rejected"].append(f"{ev.get('tool')}: {args[:120]}")
                     try:

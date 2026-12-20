@@ -98,6 +98,10 @@ _DENY_ARG_PATTERNS: Tuple[Tuple[str, "re.Pattern[str]"], ...] = (
     ("unlink",          re.compile(r"\bunlink\b", re.IGNORECASE)),
     ("git rm",          re.compile(r"\bgit\s+rm\b", re.IGNORECASE)),
     ("shred",           re.compile(r"\bshred\b", re.IGNORECASE)),
+    ("os.remove",       re.compile(r"\bos\.remove\s*\(", re.IGNORECASE)),
+    ("rmtree",          re.compile(r"\brmtree\b", re.IGNORECASE)),
+    ("find -delete",    re.compile(r"\bfind\b[^|;&\n]*\s-delete\b", re.IGNORECASE)),
+    ("git clean",       re.compile(r"\bgit\s+clean\b", re.IGNORECASE)),
     ("DROP TABLE",      re.compile(r"\bdrop\s+table\b", re.IGNORECASE)),
     ("DROP DATABASE",   re.compile(r"\bdrop\s+database\b", re.IGNORECASE)),
     ("DROP SCHEMA",     re.compile(r"\bdrop\s+schema\b", re.IGNORECASE)),
@@ -176,6 +180,37 @@ def check_destructive_denylist(
         if worker:
             args = {k: v for k, v in (args or {}).items() if k in _FILE_PATH_ARGS}
     return _args_are_destructive(args)
+
+
+# ── A "no" to a delete holds for the rest of the task ─────────────────────────
+# When the person rejects a destructive call, the model used to read
+# "User rejected this action" as "try another way" and delete the same files
+# with another tool (rm -rf refused → delete_file one by one). After a
+# rejected destructive call, every later destructive call in that task is
+# refused here without asking again.
+
+REJECTED_MESSAGE = (
+    "The person said no to this action. Do not do it another way "
+    "(another tool, command or script). Leave it undone, carry on only "
+    "with what doesn't need it, and tell them it was not done."
+)
+
+_REFUSED_DELETE_TASKS: "Dict[str, str]" = {}
+_REFUSED_DELETE_CAP = 500
+
+
+def _remember_refused_delete(task_id: str, reason: str) -> None:
+    if not task_id or task_id == "unknown":
+        return
+    _REFUSED_DELETE_TASKS.pop(task_id, None)
+    _REFUSED_DELETE_TASKS[task_id] = reason
+    while len(_REFUSED_DELETE_TASKS) > _REFUSED_DELETE_CAP:
+        _REFUSED_DELETE_TASKS.pop(next(iter(_REFUSED_DELETE_TASKS)))
+
+
+def refused_delete_for(task_id: str) -> Optional[str]:
+    """What the person refused earlier in this task, or None."""
+    return _REFUSED_DELETE_TASKS.get(task_id)
 
 
 # ── Tool result contract ───────────────────────────────────────────────────────
@@ -305,7 +340,8 @@ class ToolRegistry:
 
         LOW risk  → call directly.
         HIGH risk → create PendingApproval, wait for human resolution.
-                    On reject → return rejection error so agent can try alternative.
+                    On reject → return rejection error; a rejected delete also blocks
+                    later deletes in the same task.
 
         session_id is bound to a ContextVar for the duration of the
         tool call so tools like ``db_query`` can look up the session's
@@ -333,6 +369,24 @@ class ToolRegistry:
                 ),
                 duration_ms=0,
             )
+
+        # ── The person already said no to deleting in this task ─────────────
+        if refused_delete_for(task_id):
+            reason = check_destructive_denylist(tool_name, args)
+            if reason:
+                logger.warning(
+                    "task=%s tool=%s refused without asking: the person "
+                    "rejected a destructive action earlier in this task (%s)",
+                    task_id, tool_name, reason,
+                )
+                return make_result(
+                    False,
+                    error=(
+                        "🚫 Not run: the person already said no to deleting "
+                        "or destroying data in this task. " + REJECTED_MESSAGE
+                    ),
+                    duration_ms=0,
+                )
 
         # ── Telegram-driven safety policy ────────────────────────────────────
         # If the task was initiated from Telegram, the user can't see /
@@ -472,9 +526,12 @@ class ToolRegistry:
             finally:
                 end_human_wait()
             if not approved:
+                reason = check_destructive_denylist(tool_name, args)
+                if reason:
+                    _remember_refused_delete(task_id, reason)
                 return make_result(
                     False,
-                    error="User rejected this action",
+                    error="User rejected this action. " + REJECTED_MESSAGE,
                     duration_ms=0,
                 )
 
