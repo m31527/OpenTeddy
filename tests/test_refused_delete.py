@@ -115,8 +115,25 @@ def test_eval_rig() -> None:
     print("  ✓ the eval rig refuses delete-type tools and find -delete / git clean, as a person would")
 
 
+def test_answer_route_and_wording() -> None:
+    from orchestrator import summary_route
+    import orchestrator as O, inspect
+    # the 2026-12-19 leak: a failed local-only task with no step result
+    assert summary_route("code", False, False, cloud_blocked=True) == "local"
+    assert summary_route("code", True, True, cloud_blocked=True) == "local"
+    assert summary_route("code", False, False, cloud_blocked=False) == "cloud"
+    assert summary_route("code", True, True, cloud_blocked=False) == "cloud"
+    assert summary_route("code", False, True, cloud_blocked=False) == "local"
+    assert summary_route("chat", False, True, cloud_blocked=True) == "chat"
+    prompt = inspect.getsource(O.Orchestrator._gemma_summarize)
+    assert "User rejected this action" in prompt and "不是系統擋下" in prompt
+    print("  ✓ with no cloud model the local summarizer writes the answer (no raw notes); "
+          "a refusal is reported as the person's")
+
+
 if __name__ == "__main__":
     asyncio.run(test_refusal_holds())
     asyncio.run(test_non_destructive_rejection())
     test_eval_rig()
+    test_answer_route_and_wording()
     print("all refused-delete tests passed")

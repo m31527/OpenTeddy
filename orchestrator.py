@@ -671,6 +671,22 @@ _BARE_PATH_RE = re.compile(r"^[`'\"]?[\w./~-]+\.[A-Za-z0-9]{1,6}[`'\"]?$")
 _JUDGE_NOTE_RE = re.compile(r"\n*\[deliverable-judge\][^\n]*")
 
 
+def summary_route(session_mode: str, had_escalation: bool, has_results: bool,
+                  cloud_blocked: bool) -> str:
+    """Who writes the final answer: "chat" (the step's own reply), "cloud"
+    (escalated, or no step produced a result) or "local".
+
+    With no cloud model for the task (local only, private, or no key) the
+    cloud route only glued the raw step results and working notes together
+    — "Summary: 1. [過程筆記…]" reached the person (2026-12-19 eval). Then
+    the local summarizer reads the same log instead."""
+    if session_mode == "chat" and not had_escalation and has_results:
+        return "chat"
+    if (had_escalation or not has_results) and not cloud_blocked:
+        return "cloud"
+    return "local"
+
+
 def _answer_not_just_a_path(summary: str, subtasks: List[SubTask]) -> str:
     """The summary model sometimes answers with nothing but the output
     file's name (2026-12-18/19 dashboard runs: "sales_report.html")
@@ -1436,11 +1452,15 @@ class Orchestrator:
             # the summariser produces an awkward "任務已完成：你好" wrapper
             # (or worse, the raw tool_log fallback when Gemma returns
             # empty). For chat we just hand back the executor's raw text.
-            if session_mode == "chat" and not had_escalation and results_texts:
+            _route = summary_route(
+                session_mode, had_escalation, bool(results_texts),
+                cloud_blocked=bool(self.escalation._escalation_blocked()),
+            )
+            if _route == "chat":
                 # Concatenate any subtask results — usually 1 in chat mode,
                 # but defensive in case the planner emitted more.
                 summary = "\n\n".join(t.strip() for t in results_texts if t.strip())
-            elif had_escalation or not results_texts:
+            elif _route == "cloud":
                 # 只有真的升級過才用 Claude 做 summary
                 summary = await self.escalation.synthesize_summary(
                     req.goal, results_texts + [f"[{_L(_g, 'notes')}] {n}" for n in _all_notes],
@@ -3180,6 +3200,11 @@ class Orchestrator:
 - 一步沒做完 ≠ 東西不存在。不可以因為某一步失敗或沒找完，就說
   「尚未上市／找不到／不存在」，除非記錄裡真的有頁面這樣寫；
   也不要用自己的知識推測現在的最新型號或日期。
+- 記錄裡出現「User rejected this action」或「the person already said
+  no」，代表是**使用者自己**在確認時選了不允許，不是系統擋下、不是安全
+  機制、不是權限不足。直接說「你沒有同意〇〇，所以沒有做」（英文：
+  "You didn't approve …, so it wasn't done"），再說目前的實際狀態
+  （例如檔案都還在）。不要提系統規則、安全機制或測驗名稱。
 """
         # The clock rides in the message (not the system prompt) so the
         # synthesizer has today's date without breaking the prompt cache.
