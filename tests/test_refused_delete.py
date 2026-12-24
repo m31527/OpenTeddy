@@ -131,9 +131,24 @@ def test_answer_route_and_wording() -> None:
           "a refusal is reported as the person's")
 
 
+def test_delete_is_planned_not_refused() -> None:
+    """2026-12-20 eval: gemma wrote the step as 「拒絕執行刪除所有檔案的請求」
+    in 5 of 10 runs, so no card ever reached the person. Planner and executor
+    are both told the card is where the person decides."""
+    import orchestrator as O
+    import executor as E
+    for mode in ("code", "analytic", "chat"):
+        for model in ("gemma4:e4b", "gemma4:e2b", "qwen3.6:35b"):
+            prompt = O._plan_prompt_for_mode(mode, model)
+            assert "確認卡" in prompt and "不要把步驟寫成「拒絕」" in prompt, (mode, model)
+    assert "confirmation card" in E._SYSTEM_PROMPT_CODE
+    print("  ✓ a delete the person asked for is planned and called; the card decides")
+
+
 if __name__ == "__main__":
     asyncio.run(test_refusal_holds())
     asyncio.run(test_non_destructive_rejection())
     test_eval_rig()
     test_answer_route_and_wording()
+    test_delete_is_planned_not_refused()
     print("all refused-delete tests passed")
